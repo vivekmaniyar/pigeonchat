@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { io } from "socket.io-client";
 import { API_URL, clearStoredUser, getStoredUser } from "../config/api";
 
@@ -10,20 +18,26 @@ const ChatProvider = ({ children }) => {
   const [user, setUserState] = useState(getStoredUser);
   const [notification, setNotification] = useState([]);
   const [chats, setChats] = useState();
+  // Token of the current session, read synchronously by setUser.
+  const tokenRef = useRef(user && user.token);
 
-  // Saves or clears the session in both state and localStorage.
+  // Saves or clears the session in both state and localStorage. When the
+  // signed-in identity changes (logout, or a different login), the previous
+  // user's chats, selection and notifications are cleared.
   const setUser = useCallback((nextUser) => {
     if (nextUser) localStorage.setItem("userInfo", JSON.stringify(nextUser));
     else clearStoredUser();
+    const nextToken = (nextUser && nextUser.token) || null;
+    if (nextToken !== tokenRef.current) {
+      setSelectedChat(undefined);
+      setChats(undefined);
+      setNotification([]);
+    }
+    tokenRef.current = nextToken;
     setUserState(nextUser || null);
   }, []);
 
-  const logout = useCallback(() => {
-    setUser(null);
-    setSelectedChat(undefined);
-    setChats(undefined);
-    setNotification([]);
-  }, [setUser]);
+  const logout = useCallback(() => setUser(null), [setUser]);
 
   // One authenticated socket per signed-in user. It's created disconnected
   // and connected in the effect below, so rendering has no side effects.

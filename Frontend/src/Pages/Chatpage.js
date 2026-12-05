@@ -13,7 +13,9 @@ const Chatpage = () => {
   if (!user) return <Redirect to="/" />;
 
   return (
-    <div style={{ width: "100%" }}>
+    // Keyed by session, so a new identity remounts the chat views and any
+    // request still pending from the previous session is discarded.
+    <div key={user.token} style={{ width: "100%" }}>
       <SideDrawer />
       <Box d="flex" justifyContent="space-between" w="100%" h="91.5vh" p="10px">
         <MyChats fetchAgain={fetchAgain} />
