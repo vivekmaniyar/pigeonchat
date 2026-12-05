@@ -4,6 +4,7 @@ const config = require("./config");
 const User = require("./Models/user");
 const Chat = require("./Models/chat");
 const { isId, sameId, isMember } = require("./Controllers/http");
+const { registerCallHandlers } = require("./callSignaling");
 
 // True if the user is (now) blocked or gone.
 async function isBlocked(userId) {
@@ -22,6 +23,7 @@ async function memberChat(socket, chatId) {
 // uses (socket.io `auth: { token }`). Rooms:
 //   <userId>  personal room, joined automatically on connect
 //   <chatId>  joined via "join chat" after a membership check
+//   call:<chatId>  a video call in that chat (see callSignaling.js)
 function attachSocket(server, { corsOrigin }) {
   const io = new Server(server, {
     cors: { origin: corsOrigin, methods: ["GET", "POST"] },
@@ -83,6 +85,8 @@ function attachSocket(server, { corsOrigin }) {
         }
       });
     }
+
+    registerCallHandlers(io, socket, { memberChat, isBlocked });
 
     // Ring the other members of a chat. The channel is the chat id and the
     // caller's name comes from the verified token, not the client.

@@ -189,8 +189,9 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     typingTimerRef.current = setTimeout(() => stopTyping(chatId), TYPING_TIMEOUT_MS);
   };
 
-  // Rings the other member(s); the call channel is the chat id, which the
-  // backend checks before issuing a call token.
+  // Rings the other member(s) and opens the call in a new tab. The call
+  // channel is the chat id; the backend checks membership before letting
+  // anyone into the call.
   const handleVideoCall = () => {
     if (!selectedChatId) return;
     if (socket) socket.emit("send invite", { chatId: selectedChatId });

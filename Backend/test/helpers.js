@@ -2,8 +2,8 @@
 // users. Environment is set before the app modules read it.
 process.env.JWT_SECRET = "test-secret";
 process.env.AUTH_RATE_LIMIT = process.env.AUTH_RATE_LIMIT || "1000";
-process.env.AGORA_APP_ID = "0123456789abcdef0123456789abcdef";
-process.env.AGORA_APP_CERTIFICATE = "fedcba9876543210fedcba9876543210";
+process.env.TURN_URLS = "turn:turn.example.com:3478,turns:turn.example.com:443?transport=tcp";
+process.env.TURN_SECRET = "test-turn-secret";
 
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");

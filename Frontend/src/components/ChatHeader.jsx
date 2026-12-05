@@ -41,6 +41,7 @@ const ChatHeader = ({
           setFetchAgain={setFetchAgain}
           onImageUpload={onImageUpload}
           onGifClick={onGifClick}
+          onVideoCall={onVideoCall}
         />
       </>
     ) : (

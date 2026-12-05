@@ -189,3 +189,205 @@ test("a blocked user's invite is dropped even if their socket is still open", as
   sa.emit("send invite", { chatId: chat._id });
   assert.equal(await noCall, true);
 });
+
+// --- Video call signaling ---
+
+async function directChat(a, b) {
+  return (await request(app).post("/chats/getchat").set(auth(a)).send({ user: b._id })).body;
+}
+
+async function connected(...users) {
+  const list = users.map((u) => open(u.token));
+  await Promise.all(list.map((s) => once(s, "connected")));
+  return list;
+}
+
+const join = (socket, chatId, media = { audio: true, video: true }) =>
+  socket.emitWithAck("call:join", { chatId, ...media });
+
+test("joining a call lists the peers already in it and announces the newcomer", async () => {
+  const [a, b] = [await registerUser(app), await registerUser(app)];
+  const chat = await directChat(a, b);
+  const [sa, sb] = await connected(a, b);
+
+  const first = await join(sa, chat._id.toUpperCase(), { audio: true, video: false });
+  assert.equal(first.ok, true);
+  assert.equal(first.channel, chat._id);
+  assert.deepEqual(first.peers, []);
+
+  const announced = once(sa, "call:peer-joined");
+  const second = await join(sb, chat._id);
+  assert.deepEqual(second.peers, [
+    {
+      peerId: sa.id,
+      userId: a._id,
+      username: a.username,
+      audio: true,
+      video: false,
+      screen: false,
+    },
+  ]);
+  assert.deepEqual(await announced, {
+    peerId: sb.id,
+    userId: b._id,
+    username: b.username,
+    audio: true,
+    video: true,
+    screen: false,
+  });
+});
+
+test("outsiders can't join a call", async () => {
+  const [a, b, outsider] = [
+    await registerUser(app),
+    await registerUser(app),
+    await registerUser(app),
+  ];
+  const chat = await directChat(a, b);
+  const [sa, so] = await connected(a, outsider);
+  await join(sa, chat._id);
+
+  const noJoin = never(sa, "call:peer-joined");
+  const res = await join(so, chat._id);
+  assert.equal(res.ok, false);
+  assert.equal(await noJoin, true);
+  assert.equal((await join(so, "not-an-id")).ok, false);
+});
+
+test("signals are relayed between participants of the same call only", async () => {
+  const [a, b, c, d] = [
+    await registerUser(app),
+    await registerUser(app),
+    await registerUser(app),
+    await registerUser(app),
+  ];
+  const chat = await directChat(a, b);
+  const other = await directChat(c, d);
+  const [sa, sb, sc] = await connected(a, b, c);
+  await join(sa, chat._id);
+  await join(sb, chat._id);
+  await join(sc, other._id);
+
+  const offer = once(sb, "call:signal");
+  sa.emit("call:signal", {
+    to: sb.id,
+    description: { type: "offer", sdp: "v=0", extra: "dropped" },
+    from: "spoofed",
+  });
+  assert.deepEqual(await offer, { from: sa.id, description: { type: "offer", sdp: "v=0" } });
+
+  const candidate = once(sa, "call:signal");
+  sb.emit("call:signal", {
+    to: sa.id,
+    candidate: { candidate: "candidate:1 1 udp 1 1.2.3.4 5 typ host", sdpMid: "0" },
+  });
+  assert.deepEqual(await candidate, {
+    from: sb.id,
+    candidate: {
+      candidate: "candidate:1 1 udp 1 1.2.3.4 5 typ host",
+      sdpMid: "0",
+      sdpMLineIndex: null,
+      usernameFragment: null,
+    },
+  });
+
+  // Someone in a different call can't reach them, and malformed signals are dropped.
+  const nothing = never(sb, "call:signal");
+  sc.emit("call:signal", { to: sb.id, description: { type: "offer", sdp: "v=0" } });
+  sa.emit("call:signal", { to: sb.id, description: { type: "evil", sdp: "v=0" } });
+  sa.emit("call:signal", { to: sb.id, description: { type: "offer", sdp: "x".repeat(70000) } });
+  sa.emit("call:signal", { to: sb.id });
+  assert.equal(await nothing, true);
+});
+
+test("peers hear when someone leaves, disconnects or changes their media", async () => {
+  const [a, b, c] = [await registerUser(app), await registerUser(app), await registerUser(app)];
+  const group = (
+    await request(app)
+      .post("/chats")
+      .set(auth(a))
+      .send({ chatName: "Team", isGroupChat: true, users: [b._id, c._id] })
+  ).body;
+  const [sa, sb, sc] = await connected(a, b, c);
+  await join(sa, group._id);
+  await join(sb, group._id);
+  await join(sc, group._id);
+
+  const muted = once(sa, "call:peer-media");
+  sb.emit("call:media", { audio: false, video: true, screen: true });
+  assert.deepEqual(await muted, { peerId: sb.id, audio: false, video: true, screen: true });
+
+  const left = once(sa, "call:peer-left");
+  sb.emit("call:leave");
+  assert.deepEqual(await left, { peerId: sb.id });
+
+  const dropped = once(sa, "call:peer-left");
+  const scId = sc.id; // cleared once the socket closes
+  sc.close();
+  assert.deepEqual(await dropped, { peerId: scId });
+});
+
+test("a call is capped at the mesh limit", async () => {
+  const { MAX_CALL_PARTICIPANTS } = require("../callSignaling");
+  const users = [];
+  for (let i = 0; i <= MAX_CALL_PARTICIPANTS; i += 1) users.push(await registerUser(app));
+  const [admin, ...members] = users;
+  const group = (
+    await request(app)
+      .post("/chats")
+      .set(auth(admin))
+      .send({ chatName: "Big", isGroupChat: true, users: members.map((m) => m._id) })
+  ).body;
+  const socketsInCall = await connected(...users);
+  const results = [];
+  for (const socket of socketsInCall) results.push(await join(socket, group._id));
+  assert.equal(results.filter((r) => r.ok).length, MAX_CALL_PARTICIPANTS);
+  assert.match(results[MAX_CALL_PARTICIPANTS].error, /full/);
+});
+
+test("removing a member from the group takes them out of its call", async () => {
+  const [admin, b] = [await registerUser(app), await registerUser(app)];
+  const group = (
+    await request(app)
+      .post("/chats")
+      .set(auth(admin))
+      .send({ chatName: "Team", isGroupChat: true, users: [b._id] })
+  ).body;
+  const [sa, sb] = await connected(admin, b);
+  await join(sa, group._id);
+  await join(sb, group._id);
+
+  const ended = once(sb, "call:ended");
+  const left = once(sa, "call:peer-left");
+  await request(app)
+    .delete(`/chats/removeuser/${group._id}`)
+    .set(auth(admin))
+    .send({ user: b.username })
+    .expect(200);
+  assert.deepEqual(await ended, { channel: group._id, reason: "removed" });
+  assert.deepEqual(await left, { peerId: sb.id });
+
+  // Their socket can no longer signal into the call.
+  const nothing = never(sa, "call:signal");
+  sb.emit("call:signal", { to: sa.id, description: { type: "offer", sdp: "v=0" } });
+  assert.equal(await nothing, true);
+});
+
+test("deleting a group ends its call for everyone", async () => {
+  const [admin, b] = [await registerUser(app), await registerUser(app)];
+  const group = (
+    await request(app)
+      .post("/chats")
+      .set(auth(admin))
+      .send({ chatName: "Team", isGroupChat: true, users: [b._id] })
+  ).body;
+  const [sa, sb] = await connected(admin, b);
+  await join(sa, group._id);
+  await join(sb, group._id);
+
+  const endedA = once(sa, "call:ended");
+  const endedB = once(sb, "call:ended");
+  await request(app).delete(`/chats/${group._id}`).set(auth(admin)).expect(204);
+  assert.equal((await endedA).reason, "deleted");
+  assert.equal((await endedB).reason, "deleted");
+});

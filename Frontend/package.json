@@ -16,7 +16,6 @@
     "@emotion/styled": "^11",
     "@giphy/js-fetch-api": "^4.4.0",
     "@giphy/react-components": "^6.2.0",
-    "agora-react-uikit": "^1.1.0",
     "axios": "^1.22.0",
     "framer-motion": "^4",
     "react": "^17.0.2",

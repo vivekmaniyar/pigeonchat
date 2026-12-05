@@ -8,6 +8,8 @@ function list(value) {
     .filter(Boolean);
 }
 
+const DEFAULT_STUN_URLS = ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"];
+
 const PLACEHOLDER_SECRETS = new Set(["change-me-to-a-long-random-string", "secret", "changeme"]);
 
 // Parses an integer setting, failing loudly on typos instead of silently
@@ -59,10 +61,27 @@ module.exports = {
     if (value === undefined || value.trim() === "") return 20;
     return positiveInt("AUTH_RATE_LIMIT", value);
   },
-  get agoraAppId() {
-    return process.env.AGORA_APP_ID;
+  // Video calls are peer-to-peer WebRTC. STUN lets browsers discover their
+  // public address; Google's free servers are used unless STUN_URLS is set.
+  get stunUrls() {
+    const urls = list(process.env.STUN_URLS);
+    return urls.length ? urls : DEFAULT_STUN_URLS;
   },
-  get agoraAppCertificate() {
-    return process.env.AGORA_APP_CERTIFICATE;
+  // TURN relays media when a direct connection is impossible (strict NATs,
+  // corporate firewalls). Comma-separated turn:/turns: URLs of a coturn
+  // server configured with `use-auth-secret`; TURN_SECRET is its
+  // `static-auth-secret`.
+  get turnUrls() {
+    return list(process.env.TURN_URLS);
+  },
+  get turnSecret() {
+    return (process.env.TURN_SECRET || "").trim();
+  },
+  // Lifetime of issued TURN credentials. coturn checks it on allocation
+  // refreshes too, so it must outlast the longest call.
+  get turnTtl() {
+    const value = process.env.TURN_TTL;
+    if (value === undefined || value.trim() === "") return 86400;
+    return positiveInt("TURN_TTL", value);
   },
 };

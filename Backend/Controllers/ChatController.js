@@ -3,6 +3,7 @@ const Chat = require("../Models/chat");
 const User = require("../Models/user");
 const Message = require("../Models/message");
 const { USER_FIELDS, sendError, handleError, isId, sameId, isMember } = require("./http");
+const { removeUserFromCall, endCall } = require("../callSignaling");
 
 const populateChat = (query) =>
   query
@@ -159,6 +160,8 @@ module.exports.deleteChat = async function (req, res) {
 
     await Chat.findByIdAndDelete(chat._id).exec();
     await Message.deleteMany({ chat: chat._id }).exec();
+    const io = req.app.get("io");
+    if (io) endCall(io, chat._id);
     res.status(204).send();
   } catch (err) {
     handleError(res, err);
@@ -256,7 +259,12 @@ module.exports.removeUserFromChat = async function (req, res) {
 
     // Stop the removed user's open sockets from getting this room's events.
     const io = req.app.get("io");
-    if (io) io.in(String(target._id)).socketsLeave(String(chat._id));
+    if (io) {
+      io.in(String(target._id)).socketsLeave(String(chat._id));
+      // Removing the last member deletes the group, which ends its call.
+      if (result === "deleted") endCall(io, chat._id);
+      else removeUserFromCall(io, target._id, chat._id);
+    }
 
     if (result === "deleted") return res.status(204).send();
     res.status(200).json(await findChat(chat._id));
