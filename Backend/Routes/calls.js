@@ -3,7 +3,7 @@ const router = express.Router();
 const CallController = require("../Controllers/CallController");
 const checkAuth = require("../Middleware/check-auth");
 
-// Get an Agora token for a video call in a chat (?channel=<chatId>)
-router.get("/token", checkAuth, CallController.getCallToken);
+// STUN/TURN servers for a WebRTC call in a chat (?channel=<chatId>)
+router.get("/ice-servers", checkAuth, CallController.getIceServers);
 
 module.exports = router;

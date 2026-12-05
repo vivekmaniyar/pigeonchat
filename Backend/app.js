@@ -19,15 +19,20 @@ if (config.jwtSecretIsPlaceholder) {
 }
 // Read the numeric settings now so a typo stops startup with a clear error.
 try {
-  void [config.port, config.trustProxy, config.authRateLimit];
+  void [config.port, config.trustProxy, config.authRateLimit, config.turnTtl];
 } catch (err) {
   fail(err.message);
 }
 if (!config.corsOrigins.length) {
   console.warn("CORS_ORIGIN is not set: the API accepts requests from any origin.");
 }
-if (!config.agoraAppId || !config.agoraAppCertificate) {
-  console.warn("AGORA_APP_ID / AGORA_APP_CERTIFICATE not set: video calls are disabled.");
+if (Boolean(config.turnUrls.length) !== Boolean(config.turnSecret)) {
+  fail("Set both TURN_URLS and TURN_SECRET, or neither.");
+}
+if (!config.turnUrls.length) {
+  console.warn(
+    "TURN_URLS / TURN_SECRET not set: video calls use STUN only and fail between some networks.",
+  );
 }
 
 mongoose

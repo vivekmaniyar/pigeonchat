@@ -1,4 +1,4 @@
-import { ViewIcon, AttachmentIcon } from "@chakra-ui/icons";
+import { ViewIcon, AttachmentIcon, PhoneIcon } from "@chakra-ui/icons";
 import {
   Modal,
   ModalOverlay,
@@ -29,6 +29,7 @@ const UpdateGroupChatModal = ({
   setFetchAgain,
   onImageUpload,
   onGifClick,
+  onVideoCall,
 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [groupChatName, setGroupChatName] = useState("");
@@ -188,6 +189,7 @@ const UpdateGroupChatModal = ({
     <>
       <div style={{ display: "flex", columnGap: "10px", justifyContent: "space-between" }}>
         <IconButton aria-label="Group settings" onClick={onOpen} icon={<ViewIcon />} />
+        <IconButton aria-label="Start video call" onClick={onVideoCall} icon={<PhoneIcon />} />
         <IconButton
           aria-label="Send an image"
           icon={<AttachmentIcon />}

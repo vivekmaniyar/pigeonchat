@@ -1,81 +1,201 @@
-import React, { useEffect, useState } from "react";
-import AgoraUIKit from "agora-react-uikit";
+import { useState } from "react";
 import { Box, Button, Spinner, Text } from "@chakra-ui/react";
-import { api, errorMessage } from "../config/api";
+import { useChatState } from "../Context/ChatProvider";
+import useCall, { canShareScreen } from "../hooks/useCall";
+import VideoTile from "./call/VideoTile";
+import CallControls from "./call/CallControls";
 
-// The channel is the chat id. The backend checks chat membership and issues
-// the Agora token; the app certificate stays on the server.
+// The channel is the chat id. The backend checks chat membership before
+// handing out ICE servers and before letting this socket into the call.
 const channelFromUrl = () => new URLSearchParams(window.location.search).get("channel") || "";
+
+const FullScreenMessage = ({ children }) => (
+  <Box
+    display="flex"
+    flexDir="column"
+    flex="1"
+    h="100vh"
+    alignItems="center"
+    justifyContent="center"
+    rowGap={4}
+    px={4}
+    textAlign="center"
+    bg="gray.900"
+    color="white"
+  >
+    {children}
+  </Box>
+);
+
+const closeWindow = () => window.close();
+
+const remoteTile = (peer, props) => (
+  <VideoTile
+    key={peer.peerId}
+    stream={peer.stream}
+    trackCount={peer.tracks}
+    name={peer.username}
+    showVideo={peer.video && peer.tracks > 0}
+    audioOff={!peer.audio}
+    contain={Boolean(peer.screen)}
+    connection={peer.connection === "connected" ? null : peer.connection}
+    {...props}
+  />
+);
 
 export default function Videocall() {
   const [channel] = useState(channelFromUrl);
-  const [call, setCall] = useState({ status: "loading" });
-  const [inCall, setInCall] = useState(true);
-  // Bumped by "Join again" to fetch a fresh token (they expire after an hour).
-  const [attempt, setAttempt] = useState(0);
+  const [screenShareSupported] = useState(canShareScreen);
+  const { user, socket } = useChatState();
+  const call = useCall({ socket, channel });
+  const { status, local, peers } = call;
 
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get("/calls/token", { params: { channel } })
-      .then(({ data }) => {
-        if (!cancelled) setCall({ status: "ready", ...data });
-      })
-      .catch((error) => {
-        if (!cancelled)
-          setCall({ status: "error", message: errorMessage(error, "Could not start the call") });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [channel, attempt]);
-
-  const rejoin = () => {
-    setCall({ status: "loading" });
-    setInCall(true);
-    setAttempt((value) => value + 1);
-  };
-
-  if (call.status === "loading") {
+  if (!user || !socket) {
     return (
-      <Box display="flex" h="100vh" alignItems="center" justifyContent="center">
+      <FullScreenMessage>
+        <Text>Sign in to PigeonChat in this browser to join the call.</Text>
+      </FullScreenMessage>
+    );
+  }
+
+  if (!channel) {
+    return (
+      <FullScreenMessage>
+        <Text>This call link is incomplete.</Text>
+      </FullScreenMessage>
+    );
+  }
+
+  if (status === "starting") {
+    return (
+      <FullScreenMessage>
         <Spinner size="xl" />
-      </Box>
+        <Text>Starting the call…</Text>
+      </FullScreenMessage>
     );
   }
 
-  if (call.status === "error") {
+  if (status !== "in-call") {
+    const text = call.message || (status === "left" ? "You left the call." : "The call ended.");
     return (
-      <Box display="flex" h="100vh" alignItems="center" justifyContent="center">
-        <Text>{call.message}</Text>
+      <FullScreenMessage>
+        <Text>{text}</Text>
+        <Box display="flex" columnGap={3}>
+          {status !== "ended" && (
+            <Button colorScheme="teal" onClick={call.rejoin}>
+              {status === "error" ? "Try again" : "Join again"}
+            </Button>
+          )}
+          <Button variant="outline" colorScheme="whiteAlpha" onClick={closeWindow}>
+            Close window
+          </Button>
+        </Box>
+      </FullScreenMessage>
+    );
+  }
+
+  const leave = () => {
+    call.leave();
+    // Works because this tab was opened by the app; otherwise the "You left
+    // the call" screen stays up.
+    window.close();
+  };
+
+  const localTile = (props) => (
+    <VideoTile
+      stream={local.preview}
+      trackCount={local.preview ? 1 : 0}
+      name={`${user.username} (you)`}
+      showVideo={Boolean(local.preview)}
+      audioOff={!local.audio}
+      muted
+      mirrored={local.mirrored}
+      contain={Boolean(local.screen)}
+      {...props}
+    />
+  );
+
+  let stage;
+  if (peers.length === 0) {
+    stage = (
+      <Box position="relative" h="100%">
+        {localTile({ h: "100%" })}
+        <Box position="absolute" top={4} left={0} right={0} textAlign="center">
+          <Text
+            display="inline-block"
+            bg="blackAlpha.700"
+            color="white"
+            px={3}
+            py={1}
+            borderRadius="md"
+          >
+            Waiting for others to join…
+          </Text>
+        </Box>
+      </Box>
+    );
+  } else if (peers.length === 1) {
+    // One-to-one: the other person fills the screen, you're in the corner.
+    stage = (
+      <Box position="relative" h="100%">
+        {remoteTile(peers[0], { h: "100%" })}
+        {localTile({
+          position: "absolute",
+          right: 4,
+          bottom: 4,
+          w: { base: "120px", md: "240px" },
+          h: { base: "160px", md: "135px" },
+          minH: 0,
+          boxShadow: "dark-lg",
+        })}
+      </Box>
+    );
+  } else {
+    stage = (
+      <Box
+        display="grid"
+        h="100%"
+        gap={3}
+        gridTemplateColumns="repeat(auto-fit, minmax(min(100%, 320px), 1fr))"
+        gridAutoRows="minmax(160px, 1fr)"
+        overflowY="auto"
+      >
+        {localTile()}
+        {peers.map((peer) => remoteTile(peer))}
       </Box>
     );
   }
 
-  const rtcProps = {
-    appId: call.appId,
-    channel: call.channel,
-    token: call.token,
-    uid: call.uid,
-    activeSpeaker: true,
-  };
-
-  const callbacks = {
-    EndCall: () => {
-      setInCall(false);
-      window.close();
-    },
-  };
-
-  return inCall ? (
-    <div style={{ display: "flex", width: "100vw", height: "100vh", flex: 1 }}>
-      <AgoraUIKit rtcProps={rtcProps} callbacks={callbacks} />
-    </div>
-  ) : (
-    <Box display="flex" h="100vh" alignItems="center" justifyContent="center">
-      <Button colorScheme="teal" onClick={rejoin}>
-        Join again
-      </Button>
+  return (
+    <Box
+      display="flex"
+      flexDir="column"
+      flex="1"
+      minW={0}
+      h="100vh"
+      bg="gray.900"
+      color="white"
+      px={4}
+      pt={4}
+    >
+      {local.notice && (
+        <Text mb={3} px={3} py={2} borderRadius="md" bg="yellow.700" fontSize="sm">
+          {local.notice}
+        </Text>
+      )}
+      <Box flex="1" minH={0}>
+        {stage}
+      </Box>
+      <CallControls
+        audio={Boolean(local.audio)}
+        video={Boolean(local.hasCamera)}
+        screen={Boolean(local.screen)}
+        canShareScreen={screenShareSupported}
+        onToggleAudio={call.toggleAudio}
+        onToggleVideo={call.toggleVideo}
+        onToggleScreen={call.toggleScreenShare}
+        onLeave={leave}
+      />
     </Box>
   );
 }

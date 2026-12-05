@@ -674,14 +674,14 @@
                 ]
             }
         },
-        "/calls/token": {
+        "/calls/ice-servers": {
             "get": {
                 "tags": [
                     "Calls"
                 ],
-                "summary": "Get a video call token",
-                "description": "Returns an Agora RTC token for a call in a chat the user belongs to. The channel is the chat id.",
-                "operationId": "getCallToken",
+                "summary": "Get ICE servers for a video call",
+                "description": "Returns the STUN and TURN servers a browser needs for a peer-to-peer WebRTC call in a chat the user belongs to. The channel is the chat id. TURN credentials are short-lived (coturn use-auth-secret format) and are only included when the server has TURN_URLS and TURN_SECRET set. Call signaling (offers, answers, ICE candidates) goes over socket.io; see Backend/callSignaling.js.",
+                "operationId": "getIceServers",
                 "security": [
                     {
                         "bearerAuth": []
@@ -700,26 +700,43 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Token issued",
+                        "description": "ICE servers",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "appId": {
-                                            "type": "string"
-                                        },
                                         "channel": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "description": "Canonical chat id"
                                         },
-                                        "uid": {
-                                            "type": "integer"
-                                        },
-                                        "token": {
-                                            "type": "string"
+                                        "iceServers": {
+                                            "type": "array",
+                                            "description": "Pass to new RTCPeerConnection({ iceServers })",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "urls": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "username": {
+                                                        "type": "string",
+                                                        "description": "TURN only: <expiry unix time>:<user id>"
+                                                    },
+                                                    "credential": {
+                                                        "type": "string",
+                                                        "description": "TURN only"
+                                                    }
+                                                }
+                                            }
                                         },
                                         "expiresIn": {
-                                            "type": "integer"
+                                            "type": "integer",
+                                            "nullable": true,
+                                            "description": "Seconds the TURN credentials stay valid; null without TURN"
                                         }
                                     }
                                 }
@@ -728,6 +745,16 @@
                     },
                     "400": {
                         "description": "Invalid channel",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid token",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -746,8 +773,8 @@
                             }
                         }
                     },
-                    "503": {
-                        "description": "Video calls are not configured",
+                    "404": {
+                        "description": "Chat not found",
                         "content": {
                             "application/json": {
                                 "schema": {

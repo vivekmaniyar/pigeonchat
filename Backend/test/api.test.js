@@ -1,5 +1,6 @@
 const { test, before, after, beforeEach, describe } = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const helpers = require("./helpers");
 const request = require("supertest");
 const { createApp } = require("../createApp");
@@ -284,8 +285,8 @@ describe("group chats", () => {
   });
 });
 
-describe("video call tokens", () => {
-  test("members get a token; others are refused", async () => {
+describe("video call ICE servers", () => {
+  test("members get STUN and short-lived TURN credentials; others are refused", async () => {
     const [a, b, outsider] = [
       await registerUser(app),
       await registerUser(app),
@@ -293,26 +294,72 @@ describe("video call tokens", () => {
     ];
     const chat = (await request(app).post("/chats/getchat").set(auth(a)).send({ user: b._id }))
       .body;
+    const issuedAt = Math.floor(Date.now() / 1000);
     const res = await request(app)
-      .get("/calls/token")
+      .get("/calls/ice-servers")
       .query({ channel: chat._id })
       .set(auth(a))
       .expect(200);
     assert.equal(res.body.channel, chat._id);
-    assert.ok(res.body.token);
-    assert.equal(res.body.appCertificate, undefined);
+    assert.equal(res.body.expiresIn, 86400);
+
+    const [stun, turn] = res.body.iceServers;
+    assert.ok(stun.urls.every((url) => url.startsWith("stun:")));
+    assert.deepEqual(turn.urls, [
+      "turn:turn.example.com:3478",
+      "turns:turn.example.com:443?transport=tcp",
+    ]);
+    // coturn use-auth-secret format: "<expiry>:<user>" signed with the secret.
+    const [expiry, user] = turn.username.split(":");
+    assert.equal(user, a._id);
+    assert.ok(Number(expiry) >= issuedAt + 86400 && Number(expiry) <= issuedAt + 86400 + 5);
+    const expected = crypto
+      .createHmac("sha1", "test-turn-secret")
+      .update(turn.username)
+      .digest("base64");
+    assert.equal(turn.credential, expected);
+    assert.ok(!JSON.stringify(res.body).includes("test-turn-secret"));
+
     // Any spelling of the id gets the canonical channel, so everyone meets in one call.
     const upper = await request(app)
-      .get("/calls/token")
+      .get("/calls/ice-servers")
       .query({ channel: chat._id.toUpperCase() })
       .set(auth(a))
       .expect(200);
     assert.equal(upper.body.channel, chat._id);
     await request(app)
-      .get("/calls/token")
+      .get("/calls/ice-servers")
       .query({ channel: chat._id })
       .set(auth(outsider))
       .expect(403);
+    await request(app)
+      .get("/calls/ice-servers")
+      .query({ channel: "nope" })
+      .set(auth(a))
+      .expect(400);
+    await request(app).get("/calls/ice-servers").query({ channel: chat._id }).expect(401);
+  });
+
+  test("without TURN configured only STUN is returned", async (t) => {
+    const saved = { urls: process.env.TURN_URLS, secret: process.env.TURN_SECRET };
+    t.after(() => {
+      process.env.TURN_URLS = saved.urls;
+      process.env.TURN_SECRET = saved.secret;
+    });
+    delete process.env.TURN_URLS;
+    delete process.env.TURN_SECRET;
+
+    const [a, b] = [await registerUser(app), await registerUser(app)];
+    const chat = (await request(app).post("/chats/getchat").set(auth(a)).send({ user: b._id }))
+      .body;
+    const res = await request(app)
+      .get("/calls/ice-servers")
+      .query({ channel: chat._id })
+      .set(auth(a))
+      .expect(200);
+    assert.equal(res.body.iceServers.length, 1);
+    assert.equal(res.body.iceServers[0].username, undefined);
+    assert.equal(res.body.expiresIn, null);
   });
 });
 
