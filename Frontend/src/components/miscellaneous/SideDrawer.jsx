@@ -52,13 +52,11 @@ function SideDrawer() {
       return;
     }
 
+    setLoading(true);
     try {
-      setLoading(true);
-
       const { data } = await api.get("/users", { params: { search } });
-      setLoading(false);
       setSearchResult(data);
-    } catch (error) {
+    } catch {
       toast({
         title: "Error Occured!",
         description: "Failed to Load the Search Results",
@@ -67,21 +65,21 @@ function SideDrawer() {
         isClosable: true,
         position: "bottom-left",
       });
+    } finally {
       setLoading(false);
     }
   };
 
   const accessChat = async (userId) => {
     const token = sessionToken();
+    setLoadingChat(true);
     try {
-      setLoadingChat(true);
       const { data } = await api.post("/chats/getchat", { user: userId });
       if (sessionToken() !== token) return; // session ended meanwhile
       setChats((current) =>
         current && current.some((c) => c._id === data._id) ? current : [data, ...(current || [])],
       );
       setSelectedChat(data);
-      setLoadingChat(false);
       onClose();
     } catch (error) {
       toast({
@@ -92,6 +90,7 @@ function SideDrawer() {
         isClosable: true,
         position: "bottom-left",
       });
+    } finally {
       setLoadingChat(false);
     }
   };
