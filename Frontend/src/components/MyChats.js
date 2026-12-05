@@ -25,7 +25,10 @@ const MyChats = ({ fetchAgain }) => {
         },
       };
 
-      const { data } = await axios.get("https://sea-turtle-app-ckm8k.ondigitalocean.app/chats", config);
+      const { data } = await axios.get(
+        "https://sea-turtle-app-ckm8k.ondigitalocean.app/chats",
+        config,
+      );
       setChats(data);
     } catch (error) {
       toast({
@@ -100,11 +103,7 @@ const MyChats = ({ fetchAgain }) => {
                 borderRadius="lg"
                 key={chat._id}
               >
-                <Text>
-                  {!chat.isGroupChat
-                    ? getSender(loggedUser, chat.users)
-                    : chat.chatName}
-                </Text>
+                <Text>{!chat.isGroupChat ? getSender(loggedUser, chat.users) : chat.chatName}</Text>
                 {chat.latestMessage && (
                   <Text fontSize="xs">
                     {chat.latestMessage.message.length > 50

@@ -36,8 +36,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       preserveAspectRatio: "xMidYMid slice",
     },
   };
-  const { selectedChat, setSelectedChat, user, notification, setNotification } =
-    ChatState();
+  const { selectedChat, setSelectedChat, user, notification, setNotification } = ChatState();
 
   socket.emit("setup", user);
 
@@ -55,7 +54,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
       const { data } = await axios.get(
         `https://sea-turtle-app-ckm8k.ondigitalocean.app/messages/${selectedChat._id}`,
-        config
+        config,
       );
       setMessages(data);
       setLoading(false);
@@ -90,7 +89,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
             message: newMessage,
             chatId: selectedChat._id,
           },
-          config
+          config,
         );
         socket.emit("new message", data);
         setMessages([...messages, data]);
@@ -112,8 +111,8 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     socket.on("typing", () => setIsTyping(true));
     socket.on("stop typing", () => setIsTyping(false));
 
-    return ()=>{
-      socket.off('connected');
+    return () => {
+      socket.off("connected");
       socket.off("typing");
       socket.off("stop typing");
     };
@@ -141,7 +140,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
         setMessages([...messages, newMessageRecieved]);
       }
     });
-
   });
 
   const handleCallInvite = () => {
@@ -171,10 +169,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
                 aria-label="Accept"
                 icon={<ArrowBackIcon />}
                 onClick={() => {
-                  window.open(
-                    `/videocall?channel=${data.channel}`,
-                    "_blank",
-                  );
+                  window.open(`/videocall?channel=${data.channel}`, "_blank");
                   toast.closeAll();
                 }}
               />
@@ -186,15 +181,14 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
               />
             </Box>
           </Box>
-        )
+        ),
       });
     });
   };
 
-
   useEffect(() => {
     handleCallInvite();
-    return ()=>{
+    return () => {
       socket.off("receive call");
     };
   });
@@ -226,30 +220,25 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       from: user.username,
       channel: selectedChat.users[0].username,
     });
-    window.open(
-      `/videocall?channel=${selectedChat.users[0].username}`,
-      "_blank",
-    );
+    window.open(`/videocall?channel=${selectedChat.users[0].username}`, "_blank");
   };
 
   var handleImageUpload = window.cloudinary.createUploadWidget(
     {
       cloudName: "dvml1uyhb",
-      uploadPreset: "pigeonchat_image_upload"
+      uploadPreset: "pigeonchat_image_upload",
     },
     (error, result) => {
       if (!error && result && result.event === "success") {
         setNewMessage(result.info.secure_url);
       }
-    }
+    },
   );
 
-  var handleGifClick = (gif,e) => {
+  var handleGifClick = (gif, e) => {
     setNewMessage(gif.images.original.url);
     e.preventDefault();
   };
-
-
 
   return (
     <>
@@ -276,7 +265,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
                   {getSender(user, selectedChat.users)}
                   <ProfileModal
                     user={getSenderFull(user, selectedChat.users)}
-                    seconduser={selectedChat.users[1]}
                     onImageUpload={handleImageUpload}
                     onGifClick={handleGifClick}
                     onVideoCall={handleVideoCall}
@@ -307,25 +295,14 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
             overflowY="hidden"
           >
             {loading ? (
-              <Spinner
-                size="xl"
-                w={20}
-                h={20}
-                alignSelf="center"
-                margin="auto"
-              />
+              <Spinner size="xl" w={20} h={20} alignSelf="center" margin="auto" />
             ) : (
               <div className="messages">
                 <ScrollableChat messages={messages} />
               </div>
             )}
 
-            <FormControl
-              onKeyDown={sendMessage}
-              id="first-name"
-              isRequired
-              mt={3}
-            >
+            <FormControl onKeyDown={sendMessage} id="first-name" isRequired mt={3}>
               {istyping ? (
                 <div>
                   <Lottie

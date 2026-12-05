@@ -60,7 +60,7 @@ const Signup = () => {
           password,
           profileimage,
         },
-        config
+        config,
       );
       console.log(data);
       toast({
@@ -135,17 +135,11 @@ const Signup = () => {
     <VStack spacing="5px">
       <FormControl id="first-name" isRequired>
         <FormLabel>Name</FormLabel>
-        <Input
-          placeholder="Enter Your Name"
-          onChange={(e) => setName(e.target.value)}
-        />
+        <Input placeholder="Enter Your Name" onChange={(e) => setName(e.target.value)} />
       </FormControl>
       <FormControl id="first-name" isRequired>
         <FormLabel>Username</FormLabel>
-        <Input
-          placeholder="Enter Your username"
-          onChange={(e) => setusername(e.target.value)}
-        />
+        <Input placeholder="Enter Your username" onChange={(e) => setusername(e.target.value)} />
       </FormControl>
       <FormControl id="email" isRequired>
         <FormLabel>Email Address</FormLabel>

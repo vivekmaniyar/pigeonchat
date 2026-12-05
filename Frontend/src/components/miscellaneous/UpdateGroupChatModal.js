@@ -18,7 +18,7 @@ import {
   Spinner,
 } from "@chakra-ui/react";
 import Gifmodal from "../Gif/gifmodal";
-import {AiOutlineGif} from 'react-icons/ai'
+import { AiOutlineGif } from "react-icons/ai";
 import { SearchContextManager } from "@giphy/react-components";
 import axios from "axios";
 import { useState } from "react";
@@ -26,7 +26,13 @@ import { ChatState } from "../../Context/ChatProvider";
 import UserBadgeItem from "../userAvatar/UserBadgeItem";
 import UserListItem from "../userAvatar/UserListItem";
 
-const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImageUpload, onGifClick }) => {
+const UpdateGroupChatModal = ({
+  fetchMessages,
+  fetchAgain,
+  setFetchAgain,
+  onImageUpload,
+  onGifClick,
+}) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const { isOpen: isOpenGif, onOpen: onOpenGif, onClose: onCloseGif } = useDisclosure();
   const [groupChatName, setGroupChatName] = useState();
@@ -36,10 +42,7 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
   const [renameloading, setRenameLoading] = useState(false);
   const toast = useToast();
 
-  
-
   const { selectedChat, setSelectedChat, user } = ChatState();
-
 
   const handleSearch = async (query) => {
     setSearch(query);
@@ -54,7 +57,10 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
           Authorization: `Bearer ${user.token}`,
         },
       };
-      const { data } = await axios.get(`https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`, config);
+      const { data } = await axios.get(
+        `https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`,
+        config,
+      );
       console.log(data);
       setLoading(false);
       setSearchResult(data);
@@ -84,9 +90,9 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
       const { data } = await axios.put(
         `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats/${selectedChat._id}`,
         {
-          chatName: groupChatName
+          chatName: groupChatName,
         },
-        config
+        config,
       );
 
       console.log(data._id);
@@ -143,7 +149,7 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
         {
           users: [user1.username],
         },
-        config
+        config,
       );
 
       setSelectedChat(data);
@@ -187,11 +193,15 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
           },
           body: JSON.stringify({
             user: user1.username,
-          })
-        }
-      )
+          }),
+        },
+      );
 
-      user1._id === user._id ? setSelectedChat() : setSelectedChat(data);
+      if (user1._id === user._id) {
+        setSelectedChat();
+      } else {
+        setSelectedChat(data);
+      }
       setFetchAgain(!fetchAgain);
       fetchMessages();
       setLoading(false);
@@ -216,21 +226,16 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
 
   return (
     <>
-      <div style={{display:'flex',columnGap: '10px',justifyContent:'space-between'}}>
+      <div style={{ display: "flex", columnGap: "10px", justifyContent: "space-between" }}>
         <IconButton onClick={onOpen} icon={<ViewIcon />} />
-        <IconButton icon={<AttachmentIcon />} onClick={handleImageUpload}/>
-        <Icon as={AiOutlineGif} onClick={onOpenGif} style={{cursor:"pointer"}}/>
+        <IconButton icon={<AttachmentIcon />} onClick={handleImageUpload} />
+        <Icon as={AiOutlineGif} onClick={onOpenGif} style={{ cursor: "pointer" }} />
       </div>
 
       <Modal onClose={onClose} isOpen={isOpen} isCentered>
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader
-            fontSize="35px"
-            fontFamily="Work sans"
-            d="flex"
-            justifyContent="center"
-          >
+          <ModalHeader fontSize="35px" fontFamily="Work sans" d="flex" justifyContent="center">
             {selectedChat.chatName}
           </ModalHeader>
 
@@ -293,23 +298,13 @@ const UpdateGroupChatModal = ({ fetchMessages, fetchAgain, setFetchAgain, onImag
       <Modal size="lg" onClose={onCloseGif} isOpen={isOpenGif} isCentered>
         <ModalOverlay />
         <ModalContent h="410px">
-          <ModalHeader
-            fontSize="40px"
-            fontFamily="Work sans"
-            d="flex"
-            justifyContent="center"
-          >
+          <ModalHeader fontSize="40px" fontFamily="Work sans" d="flex" justifyContent="center">
             Gif Search
           </ModalHeader>
           <ModalCloseButton />
-          <ModalBody
-            d="flex"
-            flexDir="column"
-            alignItems="center"
-            justifyContent="space-between"
-          >
+          <ModalBody d="flex" flexDir="column" alignItems="center" justifyContent="space-between">
             <SearchContextManager apiKey={"0WiyjLFOd9zSJXhyom6qzPa6Ma3gJMSk"}>
-              <Gifmodal onGifClick={onGifClick}/>
+              <Gifmodal onGifClick={onGifClick} />
             </SearchContextManager>
           </ModalBody>
         </ModalContent>

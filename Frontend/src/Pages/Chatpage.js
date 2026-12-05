@@ -9,12 +9,12 @@ const Chatpage = () => {
   const [fetchAgain, setFetchAgain] = useState(false);
   const { user } = ChatState();
 
-  if(user){
-    if(!localStorage.getItem("reload")){
+  if (user) {
+    if (!localStorage.getItem("reload")) {
       localStorage.setItem("reload", "true");
       window.location.reload();
-    }    
-  }else{
+    }
+  } else {
     window.location.href = "/";
   }
 
@@ -23,9 +23,7 @@ const Chatpage = () => {
       {user && <SideDrawer />}
       <Box d="flex" justifyContent="space-between" w="100%" h="91.5vh" p="10px">
         {user && <MyChats fetchAgain={fetchAgain} />}
-        {user && (
-          <Chatbox fetchAgain={fetchAgain} setFetchAgain={setFetchAgain} />
-        )}
+        {user && <Chatbox fetchAgain={fetchAgain} setFetchAgain={setFetchAgain} />}
       </Box>
     </div>
   );

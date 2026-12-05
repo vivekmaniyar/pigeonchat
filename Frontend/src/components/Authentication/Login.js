@@ -42,7 +42,7 @@ const Login = () => {
       const { data } = await axios.post(
         "https://sea-turtle-app-ckm8k.ondigitalocean.app/users/login",
         { username, password },
-        config
+        config,
       );
 
       // console.log(JSON.stringify(data));

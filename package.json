@@ -1,0 +1,16 @@
+{
+  "name": "pigeonchat",
+  "private": true,
+  "scripts": {
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "doctor": "npm --prefix Frontend run doctor",
+    "check": "npm run fmt:check && npm run lint && npm run doctor"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0"
+  }
+}
