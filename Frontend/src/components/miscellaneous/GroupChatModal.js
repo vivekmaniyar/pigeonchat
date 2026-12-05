@@ -14,7 +14,7 @@ import {
   Box,
 } from "@chakra-ui/react";
 import { Children, cloneElement, useState } from "react";
-import { api, errorMessage } from "../../config/api";
+import { api, errorMessage, sessionToken } from "../../config/api";
 import { useChatState } from "../../Context/ChatProvider";
 import UserBadgeItem from "../userAvatar/UserBadgeItem";
 import UserListItem from "../userAvatar/UserListItem";
@@ -83,12 +83,14 @@ const GroupChatModal = ({ children }) => {
       return;
     }
 
+    const token = sessionToken();
     try {
       const { data } = await api.post("/chats", {
         chatName: groupChatName,
         isGroupChat: true,
         users: selectedUsers.map((u) => u._id),
       });
+      if (sessionToken() !== token) return; // session ended meanwhile
       setChats((current) => [data, ...(current || [])]);
       onClose();
       toast({

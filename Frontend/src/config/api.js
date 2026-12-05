@@ -17,6 +17,14 @@ export const getStoredUser = () => {
 
 export const clearStoredUser = () => localStorage.removeItem("userInfo");
 
+// Token of the signed-in session, or null. Async handlers capture it before a
+// request and compare afterwards, so a response that arrives after logout
+// (or after someone else logs in) is dropped instead of written to state.
+export const sessionToken = () => {
+  const user = getStoredUser();
+  return (user && user.token) || null;
+};
+
 // Shared client: sends the stored token and signs out when it's rejected.
 export const api = axios.create({ baseURL: API_URL });
 

@@ -9,7 +9,7 @@ import { BellIcon, ChevronDownIcon } from "@chakra-ui/icons";
 import { Avatar } from "@chakra-ui/avatar";
 import { useHistory } from "react-router-dom";
 import { useState } from "react";
-import { api, errorMessage } from "../../config/api";
+import { api, errorMessage, sessionToken } from "../../config/api";
 import { useToast } from "@chakra-ui/toast";
 import ChatLoading from "../ChatLoading";
 import { Spinner } from "@chakra-ui/spinner";
@@ -69,9 +69,11 @@ function SideDrawer() {
   };
 
   const accessChat = async (userId) => {
+    const token = sessionToken();
     try {
       setLoadingChat(true);
       const { data } = await api.post("/chats/getchat", { user: userId });
+      if (sessionToken() !== token) return; // session ended meanwhile
       setChats((current) =>
         current && current.some((c) => c._id === data._id) ? current : [data, ...(current || [])],
       );

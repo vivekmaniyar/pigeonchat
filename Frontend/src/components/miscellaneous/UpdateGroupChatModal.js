@@ -20,7 +20,7 @@ import {
 import Gifmodal from "../Gif/gifmodal";
 import { AiOutlineGif } from "react-icons/ai";
 import { SearchContextManager } from "@giphy/react-components";
-import { api, errorMessage, GIPHY_API_KEY } from "../../config/api";
+import { api, errorMessage, GIPHY_API_KEY, sessionToken } from "../../config/api";
 import { useState } from "react";
 import { useChatState } from "../../Context/ChatProvider";
 import UserBadgeItem from "../userAvatar/UserBadgeItem";
@@ -70,9 +70,11 @@ const UpdateGroupChatModal = ({
   const handleRename = async () => {
     if (!groupChatName) return;
 
+    const token = sessionToken();
     try {
       setRenameLoading(true);
       const { data } = await api.put(`/chats/${selectedChat._id}`, { chatName: groupChatName });
+      if (sessionToken() !== token) return; // session ended meanwhile
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
       setRenameLoading(false);
@@ -113,9 +115,11 @@ const UpdateGroupChatModal = ({
       return;
     }
 
+    const token = sessionToken();
     try {
       setLoading(true);
       const { data } = await api.post(`/chats/${selectedChat._id}`, { users: [user1.username] });
+      if (sessionToken() !== token) return; // session ended meanwhile
 
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
@@ -146,6 +150,7 @@ const UpdateGroupChatModal = ({
       return;
     }
 
+    const token = sessionToken();
     try {
       setLoading(true);
       // fetch() never resolved to { data }, so the chat state was lost; use the
@@ -153,6 +158,7 @@ const UpdateGroupChatModal = ({
       const { data } = await api.delete(`/chats/removeuser/${selectedChat._id}`, {
         data: { user: user1.username },
       });
+      if (sessionToken() !== token) return; // session ended meanwhile
 
       if (user1._id === user._id) {
         // We left: close the chat. Fetching its messages now would be refused.
