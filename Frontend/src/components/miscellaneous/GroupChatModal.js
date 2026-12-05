@@ -58,7 +58,10 @@ const GroupChatModal = ({ children }) => {
           Authorization: `Bearer ${user.token}`,
         },
       };
-      const { data } = await axios.get(`https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`, config);
+      const { data } = await axios.get(
+        `https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`,
+        config,
+      );
       console.log(data);
       setLoading(false);
       setSearchResult(data);
@@ -99,16 +102,16 @@ const GroupChatModal = ({ children }) => {
       console.log({
         chatName: groupChatName,
         isGroupChat: true,
-        users: selectedUsers.map((u) => u._id)
+        users: selectedUsers.map((u) => u._id),
       });
       const { data } = await axios.post(
         `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats`,
         {
           chatName: groupChatName,
           isGroupChat: true,
-          users: selectedUsers.map((u) => u._id)
+          users: selectedUsers.map((u) => u._id),
         },
-        config
+        config,
       );
       setChats([data, ...chats]);
       onClose();
@@ -138,12 +141,7 @@ const GroupChatModal = ({ children }) => {
       <Modal onClose={onClose} isOpen={isOpen} isCentered>
         <ModalOverlay />
         <ModalContent>
-          <ModalHeader
-            fontSize="35px"
-            fontFamily="Work sans"
-            d="flex"
-            justifyContent="center"
-          >
+          <ModalHeader fontSize="35px" fontFamily="Work sans" d="flex" justifyContent="center">
             Create Group Chat
           </ModalHeader>
           <ModalCloseButton />
@@ -164,11 +162,7 @@ const GroupChatModal = ({ children }) => {
             </FormControl>
             <Box w="100%" d="flex" flexWrap="wrap">
               {selectedUsers.map((u) => (
-                <UserBadgeItem
-                  key={u._id}
-                  user={u}
-                  handleFunction={() => handleDelete(u)}
-                />
+                <UserBadgeItem key={u._id} user={u} handleFunction={() => handleDelete(u)} />
               ))}
             </Box>
             {loading ? (

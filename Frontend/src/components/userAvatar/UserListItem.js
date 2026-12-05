@@ -2,7 +2,6 @@ import { Avatar } from "@chakra-ui/avatar";
 import { Box, Text } from "@chakra-ui/layout";
 
 const UserListItem = ({ user, handleFunction }) => {
-
   return (
     <Box
       onClick={handleFunction}
@@ -21,13 +20,7 @@ const UserListItem = ({ user, handleFunction }) => {
       mb={2}
       borderRadius="lg"
     >
-      <Avatar
-        mr={2}
-        size="sm"
-        cursor="pointer"
-        name={user.name}
-        src={user.profileimage}
-      />
+      <Avatar mr={2} size="sm" cursor="pointer" name={user.name} src={user.profileimage} />
       <Box>
         <Text>{user.name}</Text>
         <Text fontSize="xs">
