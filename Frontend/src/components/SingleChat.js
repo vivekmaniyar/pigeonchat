@@ -2,149 +2,139 @@ import { FormControl } from "@chakra-ui/form-control";
 import { Input } from "@chakra-ui/input";
 import { Box, Text } from "@chakra-ui/layout";
 import "./styles.css";
-import { IconButton, Spinner, useToast } from "@chakra-ui/react";
+import { Button, IconButton, Spinner, useToast } from "@chakra-ui/react";
 import { getSender, getSenderFull } from "../config/ChatLogics";
-import { useEffect, useState } from "react";
-import axios from "axios";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowBackIcon } from "@chakra-ui/icons";
 import ProfileModal from "./miscellaneous/ProfileModal";
 import ScrollableChat from "./ScrollableChat";
 import Lottie from "react-lottie";
 import animationData from "../animations/typing.json";
-import io from "socket.io-client";
 import UpdateGroupChatModal from "./miscellaneous/UpdateGroupChatModal";
-import { ChatState } from "../Context/ChatProvider";
-const ENDPOINT = "https://sea-turtle-app-ckm8k.ondigitalocean.app"; // "https://talk-a-tive.herokuapp.com"; -> After deployment
-var selectedChatCompare;
+import { useChatState } from "../Context/ChatProvider";
+import { api } from "../config/api";
 
-const socket = io(ENDPOINT);
+const TYPING_TIMEOUT_MS = 3000;
+
+const defaultOptions = {
+  loop: true,
+  autoplay: true,
+  animationData: animationData,
+  rendererSettings: {
+    preserveAspectRatio: "xMidYMid slice",
+  },
+};
 
 const SingleChat = ({ fetchAgain, setFetchAgain }) => {
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // Messages are stored with the id of the chat they belong to, so "loading"
+  // is derived (selected chat's messages not loaded yet) instead of being set
+  // at the start of an effect.
+  const [messageState, setMessageState] = useState({ chatId: null, messages: [] });
   const [newMessage, setNewMessage] = useState("");
-  const [socketConnected, setSocketConnected] = useState(socket.connected);
-  const [typing, setTyping] = useState(false);
-  const [istyping, setIsTyping] = useState(false);
+  // Id of the chat someone is typing in; the indicator shows only for the open chat.
+  const [typingChatId, setTypingChatId] = useState(null);
   const toast = useToast();
 
-  const defaultOptions = {
-    loop: true,
-    autoplay: true,
-    animationData: animationData,
-    rendererSettings: {
-      preserveAspectRatio: "xMidYMid slice",
-    },
-  };
-  const { selectedChat, setSelectedChat, user, notification, setNotification } = ChatState();
+  const { selectedChat, setSelectedChat, user, socket, setNotification } = useChatState();
+  const selectedChatId = selectedChat ? selectedChat._id : null;
 
-  socket.emit("setup", user);
+  const messages = messageState.chatId === selectedChatId ? messageState.messages : [];
+  const loading = Boolean(selectedChatId) && messageState.chatId !== selectedChatId;
+  const istyping = Boolean(selectedChatId) && typingChatId === selectedChatId;
 
-  const fetchMessages = async () => {
-    if (!selectedChat) return;
+  // Latest selected chat for socket handlers, which are registered once.
+  const selectedChatIdRef = useRef(selectedChatId);
+  const typingRef = useRef(false);
+  // Chat room the server has confirmed this socket joined; typing events are
+  // only sent there (before that, the server would drop them).
+  const joinedChatRef = useRef(null);
+  const typingTimerRef = useRef();
+  const uploadWidgetRef = useRef(null);
 
-    try {
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
+  useEffect(() => {
+    selectedChatIdRef.current = selectedChatId;
+  }, [selectedChatId]);
 
-      setLoading(true);
+  const appendMessage = useCallback((message) => {
+    const chatId = message.chat && message.chat._id;
+    setMessageState((state) =>
+      state.chatId === chatId ? { ...state, messages: [...state.messages, message] } : state,
+    );
+  }, []);
 
-      const { data } = await axios.get(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/messages/${selectedChat._id}`,
-        config,
-      );
-      setMessages(data);
-      setLoading(false);
-
-      socket.emit("join chat", selectedChat._id);
-    } catch (error) {
+  const showError = useCallback(
+    (description) =>
       toast({
         title: "Error Occured!",
-        description: "Failed to Load the Messages",
+        description,
         status: "error",
         duration: 5000,
         isClosable: true,
         position: "bottom",
-      });
+      }),
+    [toast],
+  );
+
+  const fetchMessages = useCallback(async () => {
+    const chatId = selectedChatIdRef.current;
+    if (!chatId) return;
+    try {
+      const { data } = await api.get(`/messages/${chatId}`);
+      // Ignore the response if the user has switched chats meanwhile.
+      if (selectedChatIdRef.current === chatId) setMessageState({ chatId, messages: data });
+    } catch {
+      if (selectedChatIdRef.current === chatId) setMessageState({ chatId, messages: [] });
+      showError("Failed to Load the Messages");
     }
-  };
+  }, [showError]);
 
-  const sendMessage = async (event) => {
-    if (event.key === "Enter" && newMessage) {
-      socket.emit("stop typing", selectedChat._id);
-      try {
-        const config = {
-          headers: {
-            "Content-type": "application/json",
-            Authorization: `Bearer ${user.token}`,
-          },
-        };
-        setNewMessage("");
-        const { data } = await axios.post(
-          "https://sea-turtle-app-ckm8k.ondigitalocean.app/messages",
-          {
-            message: newMessage,
-            chatId: selectedChat._id,
-          },
-          config,
-        );
-        socket.emit("new message", data);
-        setMessages([...messages, data]);
-      } catch (error) {
-        toast({
-          title: "Error Occured!",
-          description: "Failed to send the Message",
-          status: "error",
-          duration: 5000,
-          isClosable: true,
-          position: "bottom",
-        });
-      }
-    }
-  };
-
+  // Load messages and join the chat's socket room when the selection changes
+  // (and again after a reconnect, since rooms are per connection).
   useEffect(() => {
-    socket.on("connected", () => setSocketConnected(true));
-    socket.on("typing", () => setIsTyping(true));
-    socket.on("stop typing", () => setIsTyping(false));
-
-    return () => {
-      socket.off("connected");
-      socket.off("typing");
-      socket.off("stop typing");
-    };
-    // eslint-disable-next-line
-  }, []);
-
-  useEffect(() => {
+    if (!selectedChatId) return undefined;
     fetchMessages();
+    if (!socket) return undefined;
+    const chatId = selectedChatId;
+    const join = () =>
+      socket.emit("join chat", chatId, (joined) => {
+        if (joined && selectedChatIdRef.current === chatId) joinedChatRef.current = chatId;
+      });
+    const leave = () => {
+      joinedChatRef.current = null;
+    };
+    join();
+    socket.on("connect", join);
+    socket.on("disconnect", leave);
+    return () => {
+      socket.off("connect", join);
+      socket.off("disconnect", leave);
+      // Switching chats: end the typing indicator in the chat we're leaving.
+      clearTimeout(typingTimerRef.current);
+      if (typingRef.current) socket.emit("stop typing", chatId);
+      typingRef.current = false;
+      joinedChatRef.current = null;
+    };
+  }, [selectedChatId, socket, fetchMessages]);
 
-    selectedChatCompare = selectedChat;
-    // eslint-disable-next-line
-  }, [selectedChat]);
-
+  // Socket listeners: registered once per socket and removed on cleanup, so
+  // they never stack up (that caused duplicated messages).
   useEffect(() => {
-    socket.on("message recieved", (newMessageRecieved) => {
-      if (
-        !selectedChatCompare || // if chat is not selected or doesn't match current chat
-        selectedChatCompare._id !== newMessageRecieved.chat._id
-      ) {
-        if (!notification.includes(newMessageRecieved)) {
-          setNotification([newMessageRecieved, ...notification]);
-          setFetchAgain(!fetchAgain);
-        }
-      } else {
-        setMessages([...messages, newMessageRecieved]);
-      }
-    });
-  });
+    if (!socket) return undefined;
 
-  const handleCallInvite = () => {
-    socket.on("receive call", (data) => {
-      console.log(data);
+    const onTyping = (chatId) => setTypingChatId(chatId);
+    const onStopTyping = (chatId) =>
+      setTypingChatId((current) => (current === chatId ? null : current));
+    const onMessage = (message) => {
+      if (message.chat._id === selectedChatIdRef.current) {
+        appendMessage(message);
+      } else {
+        setNotification((list) =>
+          list.some((n) => n._id === message._id) ? list : [message, ...list],
+        );
+      }
+      setFetchAgain((value) => !value);
+    };
+    const onCall = (data) => {
       toast({
         title: "Video Call",
         description: `${data.from} is calling you`,
@@ -163,79 +153,114 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
             p={3}
           >
             <Text>{`${data.from} is calling you`}</Text>
-            <Box display="flex" justifyContent="space-between">
-              <IconButton
+            <Box display="flex" columnGap={2}>
+              <Button
                 colorScheme="green"
-                aria-label="Accept"
-                icon={<ArrowBackIcon />}
+                size="sm"
                 onClick={() => {
-                  window.open(`/videocall?channel=${data.channel}`, "_blank");
+                  window.open(
+                    `/videocall?channel=${encodeURIComponent(data.channel)}`,
+                    "_blank",
+                    "noopener",
+                  );
                   toast.closeAll();
                 }}
-              />
-              <IconButton
-                colorScheme="red"
-                aria-label="Reject"
-                icon={<ArrowBackIcon />}
-                onClick={() => toast.closeAll()}
-              />
+              >
+                Accept
+              </Button>
+              <Button colorScheme="red" size="sm" onClick={() => toast.closeAll()}>
+                Decline
+              </Button>
             </Box>
           </Box>
         ),
       });
-    });
+    };
+
+    socket.on("typing", onTyping);
+    socket.on("stop typing", onStopTyping);
+    socket.on("message recieved", onMessage);
+    socket.on("receive call", onCall);
+    return () => {
+      socket.off("typing", onTyping);
+      socket.off("stop typing", onStopTyping);
+      socket.off("message recieved", onMessage);
+      socket.off("receive call", onCall);
+    };
+  }, [socket, toast, appendMessage, setNotification, setFetchAgain]);
+
+  useEffect(() => () => clearTimeout(typingTimerRef.current), []);
+
+  const stopTyping = (chatId) => {
+    clearTimeout(typingTimerRef.current);
+    if (typingRef.current && socket) socket.emit("stop typing", chatId);
+    typingRef.current = false;
   };
 
-  useEffect(() => {
-    handleCallInvite();
-    return () => {
-      socket.off("receive call");
-    };
-  });
+  const sendMessage = async (event) => {
+    const text = newMessage.trim();
+    if (event.key !== "Enter" || !text || !selectedChatId) return;
+
+    const chatId = selectedChatId;
+    stopTyping(chatId);
+    setNewMessage("");
+    try {
+      // The server saves the message and delivers it to the other members.
+      const { data } = await api.post("/messages", { message: text, chatId });
+      appendMessage(data);
+      setFetchAgain((value) => !value);
+    } catch {
+      // Put the text back only if the user is still in that chat and hasn't
+      // started typing something new.
+      if (selectedChatIdRef.current === chatId) {
+        setNewMessage((current) => current || text);
+      }
+      showError("Failed to send the Message");
+    }
+  };
 
   const typingHandler = (e) => {
     setNewMessage(e.target.value);
+    if (!socket || !selectedChatId || joinedChatRef.current !== selectedChatId) return;
 
-    if (!socketConnected) return;
-
-    if (!typing) {
-      setTyping(true);
-      socket.emit("typing", selectedChat._id);
+    const chatId = selectedChatId;
+    if (!typingRef.current) {
+      typingRef.current = true;
+      socket.emit("typing", chatId);
     }
-    let lastTypingTime = new Date().getTime();
-    var timerLength = 3000;
-    setTimeout(() => {
-      var timeNow = new Date().getTime();
-      var timeDiff = timeNow - lastTypingTime;
-      if (timeDiff >= timerLength && typing) {
-        socket.emit("stop typing", selectedChat._id);
-        setTyping(false);
-      }
-    }, timerLength);
+    clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => stopTyping(chatId), TYPING_TIMEOUT_MS);
   };
 
+  // Rings the other member(s); the call channel is the chat id, which the
+  // backend checks before issuing a call token.
   const handleVideoCall = () => {
-    socket.emit("send invite", {
-      userToCall: selectedChat.users[0]._id,
-      from: user.username,
-      channel: selectedChat.users[0].username,
-    });
-    window.open(`/videocall?channel=${selectedChat.users[0].username}`, "_blank");
+    if (!selectedChatId) return;
+    if (socket) socket.emit("send invite", { chatId: selectedChatId });
+    window.open(`/videocall?channel=${encodeURIComponent(selectedChatId)}`, "_blank", "noopener");
   };
 
-  var handleImageUpload = window.cloudinary.createUploadWidget(
-    {
-      cloudName: "dvml1uyhb",
-      uploadPreset: "pigeonchat_image_upload",
-    },
-    (error, result) => {
-      if (!error && result && result.event === "success") {
-        setNewMessage(result.info.secure_url);
+  // The Cloudinary widget is created on first use and reused afterwards.
+  const handleImageUpload = {
+    open: () => {
+      if (!uploadWidgetRef.current) {
+        uploadWidgetRef.current = window.cloudinary.createUploadWidget(
+          {
+            cloudName: "dvml1uyhb",
+            uploadPreset: "pigeonchat_image_upload",
+          },
+          (error, result) => {
+            if (!error && result && result.event === "success") {
+              setNewMessage(result.info.secure_url);
+            }
+          },
+        );
       }
+      uploadWidgetRef.current.open();
     },
-  );
+  };
 
-  var handleGifClick = (gif, e) => {
+  const handleGifClick = (gif, e) => {
     setNewMessage(gif.images.original.url);
     e.preventDefault();
   };
@@ -255,6 +280,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
             alignItems="center"
           >
             <IconButton
+              aria-label="Back to chats"
               d={{ base: "flex", md: "none" }}
               icon={<ArrowBackIcon />}
               onClick={() => setSelectedChat("")}

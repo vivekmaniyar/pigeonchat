@@ -2,234 +2,267 @@ const mongoose = require("mongoose");
 const Chat = require("../Models/chat");
 const User = require("../Models/user");
 const Message = require("../Models/message");
-const chatController = require("../Controllers/ChatController");
+const { USER_FIELDS, sendError, handleError, isId, sameId, isMember } = require("./http");
 
-module.exports.createChat = function (req, res) {
-  let users = req.body.users;
-  users.push(req.body.userId);
+const populateChat = (query) =>
+  query
+    .populate("users", USER_FIELDS)
+    .populate("groupadmin", USER_FIELDS)
+    .populate("latestmessage", "message sender createdAt");
 
-  const chat = new Chat({
+const findChat = (chatId) => populateChat(Chat.findById(chatId)).exec();
+
+// Loads a group chat for an operation by a member. Sends the error response
+// and returns null when the chat is missing, not a group, or the user is not a
+// member.
+async function loadGroupForMember(req, res) {
+  if (!isId(req.params.chatId)) {
+    sendError(res, 400, "Bad request", "Invalid chat id");
+    return null;
+  }
+  const chat = await findChat(req.params.chatId);
+  if (!chat) {
+    sendError(res, 404, "Not Found", "Chat not found");
+    return null;
+  }
+  if (!chat.isGroupChat) {
+    sendError(res, 403, "Not allowed", "This operation is only allowed on group chats");
+    return null;
+  }
+  if (!isMember(chat, req.user.id)) {
+    sendError(res, 403, "Forbidden", "You are not a member of this chat");
+    return null;
+  }
+  return chat;
+}
+
+async function findOrCreateDirectChat(userId, otherUser) {
+  const existing = await populateChat(
+    Chat.findOne({
+      isGroupChat: false,
+      users: { $all: [userId, otherUser._id], $size: 2 },
+    }),
+  ).exec();
+  if (existing) return { chat: existing, created: false };
+
+  const chat = await new Chat({
     _id: new mongoose.Types.ObjectId(),
-    chatName: req.body.chatName,
-    isGroupChat: req.body.isGroupChat,
-    users: users,
-    latestmessage: req.body.latestmessage,
-    groupadmin: req.body.isGroupChat ? req.body.userId : null,
-  });
-
-  chat
-    .save()
-    .then((result) => {
-      return result.populate("users groupadmin", "name username profileimage email");
-    })
-    .then((chat) => res.status(201).json(chat))
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
-};
-
-module.exports.getChats = function (req, res) {
-  Chat.find({
-    users: req.body.userId,
-  })
-    .populate("users", "name username profileimage email")
-    .populate("groupadmin", "name username profileimage email")
-    .populate("latestmessage", "message")
-    .exec()
-    .then((result) => res.status(200).json(result))
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
-};
-
-module.exports.getChat = function (req, res) {
-  Chat.findOne({
+    chatName: otherUser.username,
     isGroupChat: false,
-    $and: [
-      { users: { $elemMatch: { $eq: req.body.userId } } },
-      { users: { $elemMatch: { $eq: req.body.user } } },
-    ],
-  })
-    .populate("users", "name username profileimage email")
-    .populate("groupadmin", "name username profileimage email")
-    .populate("latestmessage", "message")
-    .exec()
-    .then((result) => {
-      if (result.length === 0) {
-        req.body.users = [req.body.user];
-        req.body.latestmessage = null;
-        req.body.groupadmin = null;
-        req.body.isGroupChat = false;
+    users: [userId, otherUser._id],
+    groupadmin: null,
+  }).save();
+  return { chat: await findChat(chat._id), created: true };
+}
 
-        return User.findById(req.body.user).exec();
-      } else {
-        res.status(200).json(result);
-        return;
+module.exports.createChat = async function (req, res) {
+  const { chatName } = req.body;
+  const isGroupChat = Boolean(req.body.isGroupChat);
+  const requested = Array.isArray(req.body.users) ? req.body.users : [];
+
+  if (!requested.every(isId)) {
+    return sendError(res, 400, "Bad request", "users must be a list of user ids");
+  }
+  const others = [...new Set(requested.map(String))].filter((id) => id !== req.user.id);
+
+  try {
+    const found = await User.find({ _id: { $in: others } }).exec();
+    if (found.length !== others.length) {
+      return sendError(res, 404, "Not Found", "One or more users were not found");
+    }
+
+    if (!isGroupChat) {
+      if (found.length !== 1) {
+        return sendError(res, 400, "Bad request", "A private chat needs exactly one other user");
       }
-    })
-    .then((user) => {
-      if (user) {
-        req.body.chatName = user.username;
-        chatController.createChat(req, res);
-      }
-    })
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
+      const { chat, created } = await findOrCreateDirectChat(req.user.id, found[0]);
+      return res.status(created ? 201 : 200).json(chat);
+    }
+
+    if (typeof chatName !== "string" || !chatName.trim()) {
+      return sendError(res, 400, "Bad request", "A group chat needs a name");
+    }
+    if (found.length < 1) {
+      return sendError(res, 400, "Bad request", "Add at least one other user to the group");
+    }
+
+    const chat = await new Chat({
+      _id: new mongoose.Types.ObjectId(),
+      chatName: chatName.trim(),
+      isGroupChat: true,
+      users: [req.user.id, ...others],
+      groupadmin: req.user.id,
+    }).save();
+    res.status(201).json(await findChat(chat._id));
+  } catch (err) {
+    handleError(res, err);
+  }
 };
 
-module.exports.updateChat = function (req, res) {
-  Chat.findById(req.params.chatId)
-    .populate("users groupadmin", "name username profileimage email")
-    .populate("latestmessage", "message")
-    .exec()
-    .then((result) => {
-      if (result.isGroupChat) {
-        result.chatName = req.body.chatName;
-        return result.save();
-      } else {
-        res.status(403).json({
-          name: "Not allowed",
-          message: "Changing name of the private chat is not allowed",
-        });
-        return;
-      }
-    })
-    .then((chat) => {
-      if (chat) {
-        res.status(200).json(chat);
-      }
-    })
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
+module.exports.getChats = async function (req, res) {
+  try {
+    const chats = await populateChat(Chat.find({ users: req.user.id }))
+      .sort({ updatedAt: -1 })
+      .exec();
+    res.status(200).json(chats);
+  } catch (err) {
+    handleError(res, err);
+  }
 };
 
-module.exports.deleteChat = function (req, res) {
-  var chatId = req.params.chatId;
-  var adminuserId = req.body.userId;
+// Opens the private chat with another user, creating it if needed.
+module.exports.getChat = async function (req, res) {
+  const otherId = req.body.user;
+  if (!isId(otherId)) return sendError(res, 400, "Bad request", "Invalid user id");
+  if (otherId === req.user.id) {
+    return sendError(res, 400, "Bad request", "You can't start a chat with yourself");
+  }
 
-  Chat.findById(chatId)
-    .exec()
-    .then((chat) => {
-      if (chat.isGroupChat) {
-        if (adminuserId.toString() === chat.groupadmin.toString()) {
-          return Chat.findByIdAndDelete(chatId).exec();
-        }
-      } else {
-        res.status(403).json({
-          name: "Not allowed",
-          message: "You are not allowed to delete this chat",
-        });
-        return;
-      }
-    })
-    .then((result) => {
-      if (result) {
-        return Message.deleteMany({ chat: chatId }).exec();
-      }
-    })
-    .then((result) => {
-      if (result) {
-        res.status(204).json();
-      }
-    })
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
+  try {
+    const other = await User.findById(otherId).exec();
+    if (!other) return sendError(res, 404, "Not Found", "User not found");
+
+    const { chat, created } = await findOrCreateDirectChat(req.user.id, other);
+    res.status(created ? 201 : 200).json(chat);
+  } catch (err) {
+    handleError(res, err);
+  }
 };
 
-module.exports.addUserToChat = function (req, res) {
-  var users = req.body.users;
-  var userIdList;
+// Rename a group. Any member may rename.
+module.exports.updateChat = async function (req, res) {
+  const { chatName } = req.body;
+  if (typeof chatName !== "string" || !chatName.trim()) {
+    return sendError(res, 400, "Bad request", "A group chat needs a name");
+  }
 
-  User.find({
-    username: {
-      $in: users,
-    },
-  })
-    .exec()
-    .then((users) => {
-      userIdList = users;
-      return Chat.findById(req.params.chatId)
-        .populate("users groupadmin", "name username profileimage email")
-        .exec();
-    })
-    .then((chat) => {
-      if (chat.groupadmin.equals(req.body.userId)) {
-        chat.users.push.apply(chat.users, userIdList);
-        return chat.save();
-      } else {
-        res.status(401).json({
-          name: "Not authorized",
-          message: "You are not allowed to add users",
-        });
-        return;
-      }
-    })
-    .then((result) => {
-      if (result) {
-        res.status(200).json(result);
-      }
-    })
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
+  try {
+    const chat = await loadGroupForMember(req, res);
+    if (!chat) return;
+
+    chat.chatName = chatName.trim();
+    await chat.save();
+    res.status(200).json(chat);
+  } catch (err) {
+    handleError(res, err);
+  }
 };
 
-module.exports.removeUserFromChat = function (req, res) {
-  var username = req.body.user;
-  var selectedUserId;
+// Delete a group and its messages. Admin only.
+module.exports.deleteChat = async function (req, res) {
+  try {
+    const chat = await loadGroupForMember(req, res);
+    if (!chat) return;
+    if (!sameId(chat.groupadmin, req.user.id)) {
+      return sendError(res, 403, "Not allowed", "Only the group admin can delete this chat");
+    }
 
-  User.findOne({
-    username: username,
-  })
-    .exec()
-    .then((user) => {
-      selectedUserId = user._id;
-      return Chat.findById(req.params.chatId)
-        .populate("users groupadmin", "name username profileimage email")
-        .exec();
-    })
-    .then((chat) => {
-      if (chat.groupadmin.equals(req.body.userId)) {
-        chat.users.pop(selectedUserId);
-        return chat.save();
-      } else {
-        res.status(401).json({
-          name: "Not authorized",
-          message: "You are not allowed remove users from the group",
-        });
-        return;
-      }
-    })
-    .then((result) => {
-      if (result) {
-        res.status(200).json(result);
-      }
-    })
-    .catch((err) => {
-      res.status(500).json({
-        name: err.name,
-        message: err.message,
-      });
-    });
+    await Chat.findByIdAndDelete(chat._id).exec();
+    await Message.deleteMany({ chat: chat._id }).exec();
+    res.status(204).send();
+  } catch (err) {
+    handleError(res, err);
+  }
 };
+
+// Add users (by username) to a group. Admin only.
+module.exports.addUserToChat = async function (req, res) {
+  const usernames = Array.isArray(req.body.users) ? req.body.users : [];
+  if (!usernames.length || !usernames.every((u) => typeof u === "string")) {
+    return sendError(res, 400, "Bad request", "users must be a list of usernames");
+  }
+
+  try {
+    const chat = await loadGroupForMember(req, res);
+    if (!chat) return;
+    if (!sameId(chat.groupadmin, req.user.id)) {
+      return sendError(res, 403, "Not authorized", "You are not allowed to add users");
+    }
+
+    const users = await User.find({ username: { $in: usernames } }).exec();
+    if (!users.length) return sendError(res, 404, "Not Found", "User not found");
+
+    await Chat.updateOne(
+      { _id: chat._id },
+      { $addToSet: { users: { $each: users.map((u) => u._id) } } },
+    ).exec();
+    res.status(200).json(await findChat(chat._id));
+  } catch (err) {
+    handleError(res, err);
+  }
+};
+
+// Remove a user (by username) from a group. The admin can remove anyone;
+// any member can remove themselves (leave). If the admin leaves, the next
+// member becomes admin; if nobody is left, the group is deleted.
+// Removes a member from a group. Each write only applies if the members and
+// admin are unchanged since they were read (otherwise it re-reads and tries
+// again), so two people leaving at once can't leave an empty group or an
+// admin who is no longer a member.
+async function removeMember(chatId, targetId) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await Chat.findById(chatId).select("users groupadmin").lean().exec();
+    if (!current || !isMember(current, targetId)) return "gone";
+
+    const remaining = current.users.filter((u) => !sameId(u, targetId));
+    const unchanged = {
+      _id: chatId,
+      users: { $all: current.users, $size: current.users.length },
+      groupadmin: current.groupadmin,
+    };
+
+    if (!remaining.length) {
+      const { deletedCount } = await Chat.deleteOne(unchanged).exec();
+      if (deletedCount) {
+        await Message.deleteMany({ chat: chatId }).exec();
+        return "deleted";
+      }
+      continue;
+    }
+
+    const update = { $pull: { users: targetId } };
+    if (sameId(current.groupadmin, targetId)) update.$set = { groupadmin: remaining[0] };
+    const { modifiedCount } = await Chat.updateOne(unchanged, update).exec();
+    if (modifiedCount) return "removed";
+  }
+  throw new Error("Group membership kept changing during removal");
+}
+
+module.exports.removeUserFromChat = async function (req, res) {
+  const { user: username } = req.body;
+  if (typeof username !== "string" || !username) {
+    return sendError(res, 400, "Bad request", "user must be a username");
+  }
+
+  try {
+    const chat = await loadGroupForMember(req, res);
+    if (!chat) return;
+
+    const target = await User.findOne({ username }).exec();
+    if (!target || !isMember(chat, target._id)) {
+      return sendError(res, 404, "Not Found", "User is not a member of this group");
+    }
+
+    const isAdmin = sameId(chat.groupadmin, req.user.id);
+    const isSelf = sameId(target._id, req.user.id);
+    if (!isAdmin && !isSelf) {
+      return sendError(res, 403, "Not authorized", "Only the group admin can remove other users");
+    }
+
+    const result = await removeMember(chat._id, target._id);
+    if (result === "gone") {
+      return sendError(res, 404, "Not Found", "User is not a member of this group");
+    }
+
+    // Stop the removed user's open sockets from getting this room's events.
+    const io = req.app.get("io");
+    if (io) io.in(String(target._id)).socketsLeave(String(chat._id));
+
+    if (result === "deleted") return res.status(204).send();
+    res.status(200).json(await findChat(chat._id));
+  } catch (err) {
+    handleError(res, err);
+  }
+};
+
+module.exports.findChat = findChat;

@@ -9,7 +9,7 @@ import { BellIcon, ChevronDownIcon } from "@chakra-ui/icons";
 import { Avatar } from "@chakra-ui/avatar";
 import { useHistory } from "react-router-dom";
 import { useState } from "react";
-import axios from "axios";
+import { api, errorMessage, sessionToken } from "../../config/api";
 import { useToast } from "@chakra-ui/toast";
 import ChatLoading from "../ChatLoading";
 import { Spinner } from "@chakra-ui/spinner";
@@ -18,7 +18,7 @@ import NotificationBadge from "react-notification-badge";
 import { Effect } from "react-notification-badge";
 import { getSender } from "../../config/ChatLogics";
 import UserListItem from "../userAvatar/UserListItem";
-import { ChatState } from "../../Context/ChatProvider";
+import { useChatState } from "../../Context/ChatProvider";
 
 function SideDrawer() {
   const [search, setSearch] = useState("");
@@ -26,15 +26,14 @@ function SideDrawer() {
   const [loading, setLoading] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
 
-  const { setSelectedChat, user, notification, setNotification, chats, setChats } = ChatState();
+  const { setSelectedChat, user, logout, notification, setNotification, setChats } = useChatState();
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const history = useHistory();
 
   const logoutHandler = () => {
-    localStorage.removeItem("userInfo");
-    localStorage.removeItem("reload");
+    logout();
     history.push("/");
   };
 
@@ -53,16 +52,7 @@ function SideDrawer() {
     try {
       setLoading(true);
 
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-
-      const { data } = await axios.get(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`,
-        config,
-      );
+      const { data } = await api.get("/users", { params: { search } });
       setLoading(false);
       setSearchResult(data);
     } catch (error) {
@@ -74,40 +64,32 @@ function SideDrawer() {
         isClosable: true,
         position: "bottom-left",
       });
+      setLoading(false);
     }
   };
 
   const accessChat = async (userId) => {
-    console.log(userId);
-
+    const token = sessionToken();
     try {
       setLoadingChat(true);
-      const config = {
-        headers: {
-          "Content-type": "application/json",
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      const { data } = await axios.post(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats/getchat`,
-        {
-          user: userId,
-        },
-        config,
+      const { data } = await api.post("/chats/getchat", { user: userId });
+      if (sessionToken() !== token) return; // session ended meanwhile
+      setChats((current) =>
+        current && current.some((c) => c._id === data._id) ? current : [data, ...(current || [])],
       );
-      if (!chats.find((c) => c._id === data._id)) setChats([data, ...chats]);
       setSelectedChat(data);
       setLoadingChat(false);
       onClose();
     } catch (error) {
       toast({
         title: "Error fetching the chat",
-        description: error.message,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,
         position: "bottom-left",
       });
+      setLoadingChat(false);
     }
   };
 
@@ -146,7 +128,7 @@ function SideDrawer() {
                   key={notif._id}
                   onClick={() => {
                     setSelectedChat(notif.chat);
-                    setNotification(notification.filter((n) => n !== notif));
+                    setNotification((current) => current.filter((n) => n !== notif));
                   }}
                 >
                   {notif.chat.isGroupChat
@@ -158,11 +140,11 @@ function SideDrawer() {
           </Menu>
           <Menu>
             <MenuButton as={Button} bg="white" rightIcon={<ChevronDownIcon />}>
-              <Avatar size="sm" cursor="pointer" name={user.name} src={user.pic} />
+              <Avatar size="sm" cursor="pointer" name={user.name} src={user.profileimage} />
             </MenuButton>
             <MenuList>
               <ProfileModal user={user}>
-                <MenuItem>My Profile</MenuItem>{" "}
+                <MenuItem>My Profile</MenuItem>
               </ProfileModal>
               <MenuDivider />
               <MenuItem onClick={logoutHandler}>Logout</MenuItem>

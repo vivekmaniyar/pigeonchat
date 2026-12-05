@@ -2,10 +2,51 @@ import { Avatar } from "@chakra-ui/avatar";
 import { Tooltip } from "@chakra-ui/tooltip";
 import ScrollableFeed from "react-scrollable-feed";
 import { isLastMessage, isSameSender, isSameSenderMargin, isSameUser } from "../config/ChatLogics";
-import { ChatState } from "../Context/ChatProvider";
+import { useChatState } from "../Context/ChatProvider";
+
+const IMAGE_PATH = /\.(jpe?g|png|gif|webp)$/i;
+const BARE_DOMAIN = /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/;
+
+// Returns a safe http(s) URL for a single-word message, or null. Anything
+// else (including javascript: URLs) is rendered as plain text.
+function toUrl(text) {
+  if (/\s/.test(text)) return null;
+  const candidate = /^https?:\/\//i.test(text)
+    ? text
+    : BARE_DOMAIN.test(text)
+      ? `https://${text}`
+      : null;
+  if (!candidate) return null;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function MessageBody({ text }) {
+  const url = toUrl(text);
+  if (!url) return text;
+  return (
+    <a href={url.href} target="_blank" rel="noreferrer">
+      {IMAGE_PATH.test(url.pathname) ? (
+        <img
+          src={url.href}
+          alt="Shared media"
+          style={{ maxWidth: "100%" }}
+          width="400px"
+          height="400px"
+        />
+      ) : (
+        text
+      )}
+    </a>
+  );
+}
 
 const ScrollableChat = ({ messages }) => {
-  const { user } = ChatState();
+  const { user } = useChatState();
 
   return (
     <ScrollableFeed>
@@ -34,34 +75,7 @@ const ScrollableChat = ({ messages }) => {
                 maxWidth: "75%",
               }}
             >
-              {m.message.includes("http") ? (
-                <a href={m.message} target="_blank" rel="noreferrer">
-                  {m.message.includes("jpg") ||
-                  m.message.includes("png") ||
-                  m.message.includes("gif") ||
-                  m.message.includes("jpeg") ? (
-                    <a href={m.message} target="_blank" rel="noreferrer">
-                      <img
-                        src={m.message}
-                        alt="message"
-                        style={{ maxWidth: "100%" }}
-                        width="400px"
-                        height="400px"
-                      />
-                    </a>
-                  ) : (
-                    m.message
-                  )}
-                </a>
-              ) : m.message.includes(".") &&
-                !m.message.includes(" ") &&
-                m.message.includes("http") === false ? (
-                <a href={`https://${m.message}`} target="_blank" rel="noreferrer">
-                  {m.message}
-                </a>
-              ) : (
-                m.message
-              )}
+              <MessageBody text={m.message} />
             </span>
           </div>
         ))}

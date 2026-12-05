@@ -3,7 +3,8 @@ import { FormControl, FormLabel } from "@chakra-ui/form-control";
 import { Input, InputGroup, InputRightElement } from "@chakra-ui/input";
 import { VStack } from "@chakra-ui/layout";
 import { useToast } from "@chakra-ui/toast";
-import axios from "axios";
+import { api, errorMessage } from "../../config/api";
+import { useChatState } from "../../Context/ChatProvider";
 import { useState } from "react";
 import { useHistory } from "react-router";
 
@@ -12,6 +13,7 @@ const Signup = () => {
   const handleClick = () => setShow(!show);
   const toast = useToast();
   const history = useHistory();
+  const { setUser } = useChatState();
 
   const [name, setName] = useState();
   const [username, setusername] = useState();
@@ -42,27 +44,17 @@ const Signup = () => {
         isClosable: true,
         position: "bottom",
       });
+      setprofileimageLoading(false);
       return;
     }
-    console.log(username, name, email, password, profileimage);
     try {
-      const config = {
-        headers: {
-          "Content-type": "application/json",
-        },
-      };
-      const { data } = await axios.post(
-        "https://sea-turtle-app-ckm8k.ondigitalocean.app/users/register",
-        {
-          name,
-          username,
-          email,
-          password,
-          profileimage,
-        },
-        config,
-      );
-      console.log(data);
+      const { data } = await api.post("/users/register", {
+        name,
+        username,
+        email,
+        password,
+        profileimage,
+      });
       toast({
         title: "Registration Successful",
         status: "success",
@@ -70,13 +62,13 @@ const Signup = () => {
         isClosable: true,
         position: "bottom",
       });
-      localStorage.setItem("userInfo", JSON.stringify(data));
+      setUser(data);
       setprofileimageLoading(false);
       history.push("/chats");
     } catch (error) {
       toast({
         title: "Error Occured!",
-        description: error.response.data.message,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -98,7 +90,6 @@ const Signup = () => {
       });
       return;
     }
-    console.log(profileimages);
     if (profileimages.type === "image/jpeg" || profileimages.type === "image/png") {
       const data = new FormData();
       data.append("file", profileimages);
@@ -108,14 +99,22 @@ const Signup = () => {
         method: "post",
         body: data,
       })
-        .then((res) => res.json())
+        .then((res) => {
+          if (!res.ok) throw new Error(`Image upload failed (${res.status})`);
+          return res.json();
+        })
         .then((data) => {
           setprofileimage(data.secure_url.toString());
-          console.log(data.secure_url.toString());
           setprofileimageLoading(false);
         })
-        .catch((err) => {
-          console.log(err);
+        .catch(() => {
+          toast({
+            title: "Image upload failed",
+            status: "error",
+            duration: 5000,
+            isClosable: true,
+            position: "bottom",
+          });
           setprofileimageLoading(false);
         });
     } else {

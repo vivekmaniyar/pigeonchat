@@ -17,6 +17,8 @@ import {
 import Gifmodal from "../Gif/gifmodal";
 import { AiOutlineGif } from "react-icons/ai";
 import { SearchContextManager } from "@giphy/react-components";
+import { Children, cloneElement } from "react";
+import { GIPHY_API_KEY } from "../../config/api";
 
 const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -31,13 +33,17 @@ const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }
   return (
     <>
       {children ? (
-        <span onClick={onOpen}>{children}</span>
+        cloneElement(Children.only(children), { onClick: onOpen })
       ) : (
         <>
           <div style={{ display: "flex", columnGap: "10px", justifyContent: "space-between" }}>
-            <IconButton onClick={onOpen} icon={<ViewIcon />} />
-            <IconButton onClick={onVideoCall} icon={<PhoneIcon />} />
-            <IconButton icon={<AttachmentIcon />} onClick={handleImageUpload} />
+            <IconButton aria-label="View profile" onClick={onOpen} icon={<ViewIcon />} />
+            <IconButton aria-label="Start video call" onClick={onVideoCall} icon={<PhoneIcon />} />
+            <IconButton
+              aria-label="Send an image"
+              icon={<AttachmentIcon />}
+              onClick={handleImageUpload}
+            />
             <Icon as={AiOutlineGif} onClick={onOpenGif} style={{ cursor: "pointer" }} />
           </div>
         </>
@@ -68,7 +74,7 @@ const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }
           </ModalHeader>
           <ModalCloseButton />
           <ModalBody d="flex" flexDir="column" alignItems="center" justifyContent="space-between">
-            <SearchContextManager apiKey={"0WiyjLFOd9zSJXhyom6qzPa6Ma3gJMSk"}>
+            <SearchContextManager apiKey={GIPHY_API_KEY}>
               <Gifmodal onGifClick={onGifClick} />
             </SearchContextManager>
           </ModalBody>
