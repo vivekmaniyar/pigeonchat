@@ -51,12 +51,22 @@ pkey=/etc/letsencrypt/live/turn.example.com/privkey.pem
 # Media relay ports; open these (UDP) in the firewall along with 3478 and 5349.
 min-port=49152
 max-port=65535
-# Don't relay to private networks.
+# Chat members get TURN credentials, so stop them using the relay to reach
+# internal hosts: private, shared (CGNAT), link-local (incl. cloud metadata
+# at 169.254.169.254) and IPv6 unique-local/link-local ranges, plus
+# multicast. Loopback is already refused unless allow-loopback-peers is set.
 no-multicast-peers
+denied-peer-ip=0.0.0.0-0.255.255.255
 denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
 denied-peer-ip=172.16.0.0-172.31.255.255
 denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 ```
+
+Recent coturn releases deny some of these by default; listing them explicitly keeps older releases safe too. If the TURN server sits in a VPC, also deny that VPC's own address range.
 
 Then set on the backend (see `Backend/.env.example`):
 

@@ -4,6 +4,7 @@ process.env.JWT_SECRET = "test-secret";
 process.env.AUTH_RATE_LIMIT = process.env.AUTH_RATE_LIMIT || "1000";
 process.env.TURN_URLS = "turn:turn.example.com:3478,turns:turn.example.com:443?transport=tcp";
 process.env.TURN_SECRET = "test-turn-secret";
+process.env.TURN_TTL = "86400";
 
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");

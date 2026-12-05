@@ -18,6 +18,7 @@ const VIDEO_CONSTRAINTS = {
 };
 
 const ENDED_MESSAGES = {
+  "left-group": "You left this group, so you left the call.",
   removed: "You were removed from this group, so you left the call.",
   deleted: "This group was deleted, so the call ended.",
 };
@@ -63,6 +64,13 @@ const stopTrack = (track) => {
   if (track) track.stop();
 };
 
+// Calls `handler` when `track` ends on its own (stop() doesn't fire it).
+// Returns a function that stops listening.
+function subscribeEnded(track, handler) {
+  track.addEventListener("ended", handler);
+  return () => track.removeEventListener("ended", handler);
+}
+
 export default function useCall({ socket, channel }) {
   // Each (re)join is a run; state from an earlier run is ignored. A run stops
   // when the user leaves, the call ends or joining fails.
@@ -89,7 +97,12 @@ export default function useCall({ socket, channel }) {
       cameraTrack: null,
       screenTrack: null,
       joined: false,
+      // Id of the call:join waiting for its acknowledgement, or 0.
+      pendingJoin: 0,
+      joinCount: 0,
       busy: false,
+      // Unsubscribers for "ended" listeners on our tracks.
+      trackUnsubscribers: [],
     };
     sessionRef.current = session;
 
@@ -257,14 +270,46 @@ export default function useCall({ socket, channel }) {
     };
 
     // Points every connection's sender of `kind` at the current track.
+    // Resolves to false if any connection refused the track.
     const refreshSenders = async (kind) => {
       const track = kind === "audio" ? session.audioTrack : outgoingVideo();
-      await Promise.all(
+      const results = await Promise.all(
         [...session.peers.values()].map((entry) => {
           const transceiver = transceiverFor(entry.pc, kind);
-          return transceiver ? transceiver.sender.replaceTrack(track).catch(() => {}) : null;
+          if (!transceiver) return true;
+          return transceiver.sender.replaceTrack(track).then(
+            () => true,
+            (err) => {
+              console.warn(`Could not send the new ${kind} track`, err);
+              return false;
+            },
+          );
         }),
       );
+      return results.every(Boolean);
+    };
+
+    // A device can disappear mid-call (unplugged, taken by another app).
+    // Drop its ended track so the next toggle asks for a new one.
+    const onTrackEnded = (track, handler) => {
+      session.trackUnsubscribers.push(subscribeEnded(track, handler));
+    };
+    const watchTrack = (track) => {
+      if (!track) return;
+      onTrackEnded(track, () => {
+        if (!active) return;
+        if (session.audioTrack === track) {
+          session.audioTrack = null;
+          refreshSenders("audio").then(() =>
+            publish("Your microphone stopped working. Turn it back on to try again."),
+          );
+        } else if (session.cameraTrack === track) {
+          session.cameraTrack = null;
+          refreshSenders("video").then(() =>
+            publish("Your camera stopped working. Turn it back on to try again."),
+          );
+        }
+      });
     };
 
     const stopScreenShare = async () => {
@@ -296,6 +341,7 @@ export default function useCall({ socket, channel }) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         session.audioTrack = stream.getAudioTracks()[0];
         if (!active) return stopTrack(session.audioTrack);
+        watchTrack(session.audioTrack);
         await refreshSenders("audio");
         publish(mediaNotice(session.audioTrack, session.cameraTrack));
       } catch {
@@ -314,6 +360,7 @@ export default function useCall({ socket, channel }) {
           const stream = await navigator.mediaDevices.getUserMedia({ video: VIDEO_CONSTRAINTS });
           session.cameraTrack = stream.getVideoTracks()[0];
           if (!active) return stopTrack(session.cameraTrack);
+          watchTrack(session.cameraTrack);
         } catch {
           publish("Couldn't turn on the camera. Check the browser's permissions.");
           return;
@@ -336,19 +383,34 @@ export default function useCall({ socket, channel }) {
       }
       if (!active) return stopTrack(track);
       // The browser's own "Stop sharing" button ends the track.
-      track.addEventListener("ended", () => {
+      onTrackEnded(track, () => {
         if (active && session.screenTrack === track) stopScreenShare();
       });
       session.screenTrack = track;
-      await refreshSenders("video");
+      if (!(await refreshSenders("video"))) {
+        // Someone would keep getting the camera while we claim to share the
+        // screen, so undo it for everyone.
+        stopTrack(track);
+        session.screenTrack = null;
+        await refreshSenders("video");
+        publish("Screen sharing didn't start. Try again.");
+        return;
+      }
       publish();
     });
 
     const join = () => {
       if (!active) return;
       closeAllPeers();
+      session.joined = false;
+      session.joinCount += 1;
+      const joinId = session.joinCount;
+      session.pendingJoin = joinId;
       socket.emit("call:join", { chatId: channel, ...mediaFlags() }, (res) => {
-        if (!active) return;
+        // Ignore the answer to a join that was superseded (e.g. sent again
+        // after a reconnect) or belongs to a run that has stopped.
+        if (!active || session.pendingJoin !== joinId) return;
+        session.pendingJoin = 0;
         if (!res || !res.ok) {
           stop("error", (res && res.error) || "Could not join the call");
           return;
@@ -376,8 +438,10 @@ export default function useCall({ socket, channel }) {
     };
     // The server forgets this socket's call when the connection drops, and
     // the others close their connections to it, so join again from scratch.
+    // A join still waiting for its answer when the connection dropped never
+    // gets one, so it's sent again too.
     const onConnect = () => {
-      if (session.joined) join();
+      if (session.joined || session.pendingJoin) join();
     };
 
     socket.on("call:peer-joined", onPeerJoined);
@@ -399,6 +463,8 @@ export default function useCall({ socket, channel }) {
         }
         session.audioTrack = tracks.find((t) => t.kind === "audio") || null;
         session.cameraTrack = tracks.find((t) => t.kind === "video") || null;
+        watchTrack(session.audioTrack);
+        watchTrack(session.cameraTrack);
         publish(mediaNotice(session.audioTrack, session.cameraTrack));
         if (socket.connected) join();
         else socket.once("connect", join);
@@ -416,9 +482,13 @@ export default function useCall({ socket, channel }) {
       socket.off("call:ended", onEnded);
       socket.off("connect", onConnect);
       socket.off("connect", join);
-      if (session.joined && socket.connected) socket.emit("call:leave");
+      // Also when the join is still waiting for its answer: the server may
+      // already have admitted this socket. (The socket outlives this page.)
+      if ((session.joined || session.pendingJoin) && socket.connected) socket.emit("call:leave");
       session.joined = false;
+      session.pendingJoin = 0;
       closeAllPeers({ silent: true });
+      session.trackUnsubscribers.forEach((unsubscribe) => unsubscribe());
       [session.audioTrack, session.cameraTrack, session.screenTrack].forEach(stopTrack);
       if (sessionRef.current === session) sessionRef.current = null;
     };

@@ -391,3 +391,69 @@ test("deleting a group ends its call for everyone", async () => {
   assert.equal((await endedA).reason, "deleted");
   assert.equal((await endedB).reason, "deleted");
 });
+
+test("leaving while a join is still being checked cancels the join", async () => {
+  const [a, b] = [await registerUser(app), await registerUser(app)];
+  const chat = await directChat(a, b);
+  const [sa, sb] = await connected(a, b);
+  await join(sa, chat._id);
+
+  // The leave is handled while the join waits on its database lookups.
+  const noJoin = never(sa, "call:peer-joined", 500);
+  const pending = join(sb, chat._id);
+  sb.emit("call:leave");
+  assert.equal((await pending).ok, false);
+  assert.equal(await noJoin, true);
+
+  // A later join works as usual.
+  assert.equal((await join(sb, chat._id)).ok, true);
+});
+
+test("leaving the group yourself ends your call with its own reason", async () => {
+  const [admin, b] = [await registerUser(app), await registerUser(app)];
+  const group = (
+    await request(app)
+      .post("/chats")
+      .set(auth(admin))
+      .send({ chatName: "Team", isGroupChat: true, users: [b._id] })
+  ).body;
+  const [sa, sb] = await connected(admin, b);
+  await join(sa, group._id);
+  await join(sb, group._id);
+
+  const ended = once(sb, "call:ended");
+  await request(app)
+    .delete(`/chats/removeuser/${group._id}`)
+    .set(auth(b))
+    .send({ user: b.username })
+    .expect(200);
+  assert.deepEqual(await ended, { channel: group._id, reason: "left-group" });
+});
+
+test("a removal during a pending join keeps the removed member out", async () => {
+  const { registerCallHandlers, removeUserFromCall } = require("../callSignaling");
+  // A fake socket whose membership lookup we can hold open.
+  const handlers = {};
+  let releaseLookup;
+  const socket = {
+    id: "pending-socket",
+    connected: true,
+    rooms: new Set(["pending-socket"]),
+    data: { user: { id: "u1", username: "u1" } },
+    on: (event, fn) => (handlers[event] = fn),
+    join: (room) => socket.rooms.add(room),
+    to: () => ({ emit: () => {} }),
+  };
+  const fakeIo = { sockets: { adapter: { rooms: new Map() }, sockets: new Map() } };
+  const chatId = "64b7f0c2a1b2c3d4e5f60718";
+  registerCallHandlers(fakeIo, socket, {
+    memberChat: () => new Promise((resolve) => (releaseLookup = () => resolve({ _id: chatId }))),
+    isBlocked: async () => false,
+  });
+
+  const ack = new Promise((resolve) => handlers["call:join"]({ chatId }, resolve));
+  removeUserFromCall(fakeIo, "u1", chatId); // lands while the lookup is pending
+  releaseLookup(); // the lookup read the membership before the removal
+  assert.equal((await ack).ok, false);
+  assert.equal(socket.rooms.has(`call:${chatId}`), false);
+});

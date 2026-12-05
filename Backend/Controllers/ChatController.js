@@ -159,9 +159,10 @@ module.exports.deleteChat = async function (req, res) {
     }
 
     await Chat.findByIdAndDelete(chat._id).exec();
-    await Message.deleteMany({ chat: chat._id }).exec();
+    // End the call before the message cleanup, which can fail.
     const io = req.app.get("io");
     if (io) endCall(io, chat._id);
+    await Message.deleteMany({ chat: chat._id }).exec();
     res.status(204).send();
   } catch (err) {
     handleError(res, err);
@@ -215,11 +216,9 @@ async function removeMember(chatId, targetId) {
     };
 
     if (!remaining.length) {
+      // The caller deletes the messages, after ending the group's call.
       const { deletedCount } = await Chat.deleteOne(unchanged).exec();
-      if (deletedCount) {
-        await Message.deleteMany({ chat: chatId }).exec();
-        return "deleted";
-      }
+      if (deletedCount) return "deleted";
       continue;
     }
 
@@ -263,10 +262,13 @@ module.exports.removeUserFromChat = async function (req, res) {
       io.in(String(target._id)).socketsLeave(String(chat._id));
       // Removing the last member deletes the group, which ends its call.
       if (result === "deleted") endCall(io, chat._id);
-      else removeUserFromCall(io, target._id, chat._id);
+      else removeUserFromCall(io, target._id, chat._id, isSelf ? "left-group" : "removed");
     }
 
-    if (result === "deleted") return res.status(204).send();
+    if (result === "deleted") {
+      await Message.deleteMany({ chat: chat._id }).exec();
+      return res.status(204).send();
+    }
     res.status(200).json(await findChat(chat._id));
   } catch (err) {
     handleError(res, err);

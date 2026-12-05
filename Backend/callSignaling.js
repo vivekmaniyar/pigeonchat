@@ -15,7 +15,7 @@
 //   call:peer-left   { peerId }
 //   call:peer-media  { peerId, audio, video, screen }
 //   call:signal      { from, description?, candidate? }
-//   call:ended       { channel, reason }           removed from the group, or the group was deleted
+//   call:ended       { channel, reason }           "left-group", "removed" or "deleted"
 //
 // Room membership is read from the in-memory adapter, so this assumes a
 // single server process (as the rest of the socket layer does).
@@ -56,6 +56,17 @@ const participant = (socket) => ({
   username: socket.data.user.username,
   ...socket.data.media,
 });
+
+// Joins waiting on their membership lookup: { socket, userId, chatId, cancelled }.
+// A removal, group deletion or call:leave that happens during the lookup
+// cancels the join, so it can't admit the socket with a stale answer.
+const pendingJoins = new Set();
+
+const chatKey = (chatId) => String(chatId).toLowerCase();
+
+function cancelPendingJoins(matches) {
+  for (const pending of pendingJoins) if (matches(pending)) pending.cancelled = true;
+}
 
 function leaveCall(socket, room) {
   socket.leave(room);
@@ -101,14 +112,17 @@ function registerCallHandlers(io, socket, { memberChat, isBlocked }) {
 
   socket.on("call:join", async (data, ack) => {
     const reply = typeof ack === "function" ? ack : () => {};
+    const chatId = data && data.chatId;
+    const pending = { socket, userId, chatId: chatKey(chatId), cancelled: false };
+    pendingJoins.add(pending);
     try {
-      const [chat, blocked] = await Promise.all([
-        memberChat(socket, data && data.chatId),
-        isBlocked(userId),
-      ]);
-      // Re-checked after the lookups: the user may have been blocked (and
-      // this socket disconnected) while they ran.
-      if (blocked || !socket.connected) return reply({ ok: false, error: "Not allowed" });
+      const [chat, blocked] = await Promise.all([memberChat(socket, chatId), isBlocked(userId)]);
+      // Re-checked after the lookups: while they ran, the user may have been
+      // blocked (and this socket disconnected), removed from the group, or
+      // may have left the call.
+      if (blocked || !socket.connected || pending.cancelled) {
+        return reply({ ok: false, error: "Not allowed" });
+      }
       if (!chat) return reply({ ok: false, error: "You are not a member of this chat" });
 
       const channel = String(chat._id);
@@ -136,6 +150,8 @@ function registerCallHandlers(io, socket, { memberChat, isBlocked }) {
     } catch (err) {
       console.error(err);
       reply({ ok: false, error: "Could not join the call" });
+    } finally {
+      pendingJoins.delete(pending);
     }
   });
 
@@ -169,6 +185,7 @@ function registerCallHandlers(io, socket, { memberChat, isBlocked }) {
   });
 
   socket.on("call:leave", () => {
+    cancelPendingJoins((pending) => pending.socket === socket);
     const room = currentCall(socket);
     if (room) leaveCall(socket, room);
   });
@@ -181,18 +198,23 @@ function registerCallHandlers(io, socket, { memberChat, isBlocked }) {
   });
 }
 
-// Takes a user out of a chat's call (they were removed from the group).
-function removeUserFromCall(io, userId, chatId) {
+// Takes a user out of a chat's call because they are no longer in the group:
+// reason "removed" (by the admin) or "left-group" (they left it themselves).
+function removeUserFromCall(io, userId, chatId, reason = "removed") {
+  const key = chatKey(chatId);
+  cancelPendingJoins((pending) => pending.chatId === key && pending.userId === String(userId));
   const room = callRoom(String(chatId));
   for (const socket of roomSockets(io, room)) {
     if (socket.data.user.id !== String(userId)) continue;
     leaveCall(socket, room);
-    socket.emit("call:ended", { channel: String(chatId), reason: "removed" });
+    socket.emit("call:ended", { channel: String(chatId), reason });
   }
 }
 
 // Ends a chat's call for everyone (the group was deleted).
 function endCall(io, chatId) {
+  const key = chatKey(chatId);
+  cancelPendingJoins((pending) => pending.chatId === key);
   const room = callRoom(String(chatId));
   io.to(room).emit("call:ended", { channel: String(chatId), reason: "deleted" });
   io.in(room).socketsLeave(room);
