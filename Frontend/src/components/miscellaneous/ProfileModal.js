@@ -18,7 +18,7 @@ import Gifmodal from "../Gif/gifmodal";
 import { AiOutlineGif } from "react-icons/ai";
 import { SearchContextManager } from "@giphy/react-components";
 
-const ProfileModal = ({ user, children, seconduser, onImageUpload, onGifClick, onVideoCall }) => {
+const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   //useDisclosure for gifmodal
   const { isOpen: isOpenGif, onOpen: onOpenGif, onClose: onCloseGif } = useDisclosure();

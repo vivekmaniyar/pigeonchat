@@ -265,7 +265,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
                   {getSender(user, selectedChat.users)}
                   <ProfileModal
                     user={getSenderFull(user, selectedChat.users)}
-                    seconduser={selectedChat.users[1]}
                     onImageUpload={handleImageUpload}
                     onGifClick={handleGifClick}
                     onVideoCall={handleVideoCall}
