@@ -12,6 +12,7 @@ const WRONG_DETAILS = "Either username or password is wrong";
 
 function signUserToken(user, extraClaims = {}) {
   return jwt.sign({ userId: user._id, username: user.username, ...extraClaims }, config.jwtSecret, {
+    algorithm: "HS256",
     expiresIn: TOKEN_TTL,
   });
 }
