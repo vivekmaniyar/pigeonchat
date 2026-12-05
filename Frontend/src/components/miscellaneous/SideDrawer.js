@@ -26,8 +26,7 @@ function SideDrawer() {
   const [loading, setLoading] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
 
-  const { setSelectedChat, user, logout, notification, setNotification, chats, setChats } =
-    useChatState();
+  const { setSelectedChat, user, logout, notification, setNotification, setChats } = useChatState();
 
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -73,7 +72,9 @@ function SideDrawer() {
     try {
       setLoadingChat(true);
       const { data } = await api.post("/chats/getchat", { user: userId });
-      if (!chats || !chats.find((c) => c._id === data._id)) setChats([data, ...(chats || [])]);
+      setChats((current) =>
+        current && current.some((c) => c._id === data._id) ? current : [data, ...(current || [])],
+      );
       setSelectedChat(data);
       setLoadingChat(false);
       onClose();

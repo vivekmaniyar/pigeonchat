@@ -31,7 +31,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   // at the start of an effect.
   const [messageState, setMessageState] = useState({ chatId: null, messages: [] });
   const [newMessage, setNewMessage] = useState("");
-  const [socketConnected, setSocketConnected] = useState(false);
   // Id of the chat someone is typing in; the indicator shows only for the open chat.
   const [typingChatId, setTypingChatId] = useState(null);
   const toast = useToast();
@@ -46,6 +45,9 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   // Latest selected chat for socket handlers, which are registered once.
   const selectedChatIdRef = useRef(selectedChatId);
   const typingRef = useRef(false);
+  // Chat room the server has confirmed this socket joined; typing events are
+  // only sent there (before that, the server would drop them).
+  const joinedChatRef = useRef(null);
   const typingTimerRef = useRef();
   const uploadWidgetRef = useRef(null);
 
@@ -92,10 +94,26 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     if (!selectedChatId) return undefined;
     fetchMessages();
     if (!socket) return undefined;
-    const join = () => socket.emit("join chat", selectedChatId);
+    const chatId = selectedChatId;
+    const join = () =>
+      socket.emit("join chat", chatId, (joined) => {
+        if (joined && selectedChatIdRef.current === chatId) joinedChatRef.current = chatId;
+      });
+    const leave = () => {
+      joinedChatRef.current = null;
+    };
     join();
     socket.on("connect", join);
-    return () => socket.off("connect", join);
+    socket.on("disconnect", leave);
+    return () => {
+      socket.off("connect", join);
+      socket.off("disconnect", leave);
+      // Switching chats: end the typing indicator in the chat we're leaving.
+      clearTimeout(typingTimerRef.current);
+      if (typingRef.current) socket.emit("stop typing", chatId);
+      typingRef.current = false;
+      joinedChatRef.current = null;
+    };
   }, [selectedChatId, socket, fetchMessages]);
 
   // Socket listeners: registered once per socket and removed on cleanup, so
@@ -103,8 +121,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   useEffect(() => {
     if (!socket) return undefined;
 
-    const onConnected = () => setSocketConnected(true);
-    const onDisconnect = () => setSocketConnected(false);
     const onTyping = (chatId) => setTypingChatId(chatId);
     const onStopTyping = (chatId) =>
       setTypingChatId((current) => (current === chatId ? null : current));
@@ -161,15 +177,11 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       });
     };
 
-    socket.on("connected", onConnected);
-    socket.on("disconnect", onDisconnect);
     socket.on("typing", onTyping);
     socket.on("stop typing", onStopTyping);
     socket.on("message recieved", onMessage);
     socket.on("receive call", onCall);
     return () => {
-      socket.off("connected", onConnected);
-      socket.off("disconnect", onDisconnect);
       socket.off("typing", onTyping);
       socket.off("stop typing", onStopTyping);
       socket.off("message recieved", onMessage);
@@ -189,22 +201,27 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     const text = newMessage.trim();
     if (event.key !== "Enter" || !text || !selectedChatId) return;
 
-    stopTyping(selectedChatId);
+    const chatId = selectedChatId;
+    stopTyping(chatId);
     setNewMessage("");
     try {
       // The server saves the message and delivers it to the other members.
-      const { data } = await api.post("/messages", { message: text, chatId: selectedChatId });
+      const { data } = await api.post("/messages", { message: text, chatId });
       appendMessage(data);
       setFetchAgain((value) => !value);
     } catch {
-      setNewMessage(text);
+      // Put the text back only if the user is still in that chat and hasn't
+      // started typing something new.
+      if (selectedChatIdRef.current === chatId) {
+        setNewMessage((current) => current || text);
+      }
       showError("Failed to send the Message");
     }
   };
 
   const typingHandler = (e) => {
     setNewMessage(e.target.value);
-    if (!socket || !socketConnected || !selectedChatId) return;
+    if (!socket || !selectedChatId || joinedChatRef.current !== selectedChatId) return;
 
     const chatId = selectedChatId;
     if (!typingRef.current) {

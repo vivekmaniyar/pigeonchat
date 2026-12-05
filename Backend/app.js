@@ -4,11 +4,24 @@ const config = require("./config");
 const { createApp, corsOrigin } = require("./createApp");
 const { attachSocket } = require("./socket");
 
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
 for (const name of ["MONGO_URL", "JWT_SECRET"]) {
-  if (!process.env[name]) {
-    console.error(`Missing required environment variable ${name} (see .env.example)`);
-    process.exit(1);
+  if (!(process.env[name] || "").trim()) {
+    fail(`Missing required environment variable ${name} (see .env.example)`);
   }
+}
+if (config.jwtSecretIsPlaceholder) {
+  fail("JWT_SECRET is still a placeholder value; set a long random secret.");
+}
+// Read the numeric settings now so a typo stops startup with a clear error.
+try {
+  void [config.port, config.trustProxy, config.authRateLimit];
+} catch (err) {
+  fail(err.message);
 }
 if (!config.corsOrigins.length) {
   console.warn("CORS_ORIGIN is not set: the API accepts requests from any origin.");

@@ -14,26 +14,30 @@ const MyChats = ({ fetchAgain }) => {
 
   const toast = useToast();
 
-  const fetchChats = async () => {
-    try {
-      const { data } = await api.get("/chats");
-      setChats(data);
-    } catch (error) {
-      toast({
-        title: "Error Occured!",
-        description: "Failed to Load the chats",
-        status: "error",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom-left",
-      });
-    }
-  };
-
   useEffect(() => {
-    fetchChats();
-    // eslint-disable-next-line
-  }, [fetchAgain]);
+    // Drop the response if this view unmounted meanwhile (e.g. on logout), so
+    // one user's chats can never land in the next user's session.
+    let cancelled = false;
+    api
+      .get("/chats")
+      .then(({ data }) => {
+        if (!cancelled) setChats(data);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        toast({
+          title: "Error Occured!",
+          description: "Failed to Load the chats",
+          status: "error",
+          duration: 5000,
+          isClosable: true,
+          position: "bottom-left",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchAgain, setChats, toast]);
 
   return (
     <Box

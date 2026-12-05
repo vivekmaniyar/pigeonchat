@@ -91,17 +91,29 @@ module.exports.searchUser = async function (req, res) {
 
   // Escape user input so it is matched literally (prevents ReDoS and regex
   // injection).
-  const regex = new RegExp(escapeRegex(search.slice(0, 100)), "i");
+  const escaped = escapeRegex(search.slice(0, 100));
+  const regex = new RegExp(escaped, "i");
+  const fields = "_id name username email profileimage";
+  const LIMIT = 20;
 
   try {
-    const result = await User.find({
+    // An exact username match comes first, so it is never cut off by the limit.
+    const exact = await User.find({
       _id: { $ne: req.user.id },
+      username: new RegExp(`^${escaped}$`, "i"),
+    })
+      .select(fields)
+      .limit(LIMIT)
+      .exec();
+    if (exact.length >= LIMIT) return res.status(200).json(exact);
+    const others = await User.find({
+      _id: { $nin: [req.user.id, ...exact.map((u) => u._id)] },
       $or: [{ username: regex }, { name: regex }],
     })
-      .select("_id name username email profileimage")
-      .limit(20)
+      .select(fields)
+      .limit(LIMIT - exact.length)
       .exec();
-    res.status(200).json(result);
+    res.status(200).json([...exact, ...others]);
   } catch (err) {
     handleError(res, err);
   }
@@ -168,6 +180,10 @@ module.exports.blockuser = async function (req, res) {
 
     user.isBlocked = !user.isBlocked;
     await user.save();
+    // Blocking also ends live access: open sockets would otherwise keep
+    // receiving messages and sending events until they reconnected.
+    const io = req.app.get("io");
+    if (user.isBlocked && io) io.in(String(user._id)).disconnectSockets(true);
     res.redirect("/userlist");
   } catch (err) {
     handleError(res, err);

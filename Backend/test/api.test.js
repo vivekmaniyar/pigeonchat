@@ -70,6 +70,37 @@ describe("users", () => {
   });
 });
 
+describe("auth header and search", () => {
+  test("the Bearer scheme is case-insensitive and allows extra spaces", async () => {
+    const user = await registerUser(app);
+    await request(app).get("/chats").set("Authorization", `bearer  ${user.token}`).expect(200);
+    await request(app).get("/chats").set("Authorization", `Basic ${user.token}`).expect(401);
+  });
+
+  test("a blocked user's 403 carries a code the client can sign out on", async () => {
+    const user = await registerUser(app);
+    await User.updateOne({ username: user.username }, { isBlocked: true });
+    const res = await request(app).get("/chats").set(auth(user)).expect(403);
+    assert.equal(res.body.code, "ACCOUNT_BLOCKED");
+  });
+
+  test("an exact username match is listed first, even with many partial matches", async () => {
+    const me = await registerUser(app);
+    await User.insertMany(
+      Array.from({ length: 25 }, (_, i) => ({
+        name: "Partial",
+        username: `ada${i}x`,
+        email: `ada${i}@example.com`,
+        password: "x",
+      })),
+    );
+    await registerUser(app, { username: "ada", email: "ada@example.com" });
+    const res = await request(app).get("/users").query({ search: "ADA" }).set(auth(me)).expect(200);
+    assert.equal(res.body.length, 20);
+    assert.equal(res.body[0].username, "ada");
+  });
+});
+
 describe("private chats", () => {
   test("getchat creates a new chat, then returns the same one", async () => {
     const a = await registerUser(app);
@@ -211,6 +242,39 @@ describe("group chats", () => {
     assert.equal(chat.users.length, 3);
   });
 
+  test("the admin and a member leaving at once leave a valid group", async () => {
+    const [admin, b, c] = [
+      await registerUser(app),
+      await registerUser(app),
+      await registerUser(app),
+    ];
+    const group = await makeGroup(admin, [b, c]);
+    const leave = (user) =>
+      request(app)
+        .delete(`/chats/removeuser/${group._id}`)
+        .set(auth(user))
+        .send({ user: user.username });
+    const results = await Promise.all([leave(admin), leave(b)]);
+    results.forEach((r) => assert.equal(r.status, 200));
+
+    const stored = await Chat.findById(group._id).lean();
+    assert.deepEqual(stored.users.map(String), [c._id]);
+    assert.equal(String(stored.groupadmin), c._id);
+  });
+
+  test("the last two members leaving at once delete the group", async () => {
+    const [admin, b] = [await registerUser(app), await registerUser(app)];
+    const group = await makeGroup(admin, [b]);
+    const leave = (user) =>
+      request(app)
+        .delete(`/chats/removeuser/${group._id}`)
+        .set(auth(user))
+        .send({ user: user.username });
+    const statuses = (await Promise.all([leave(admin), leave(b)])).map((r) => r.status).sort();
+    assert.deepEqual(statuses, [200, 204]);
+    assert.equal(await Chat.findById(group._id), null);
+  });
+
   test("deleting a group as a non-admin gets 403 instead of hanging", async () => {
     const [admin, m1] = [await registerUser(app), await registerUser(app)];
     const group = await makeGroup(admin, [m1]);
@@ -237,6 +301,13 @@ describe("video call tokens", () => {
     assert.equal(res.body.channel, chat._id);
     assert.ok(res.body.token);
     assert.equal(res.body.appCertificate, undefined);
+    // Any spelling of the id gets the canonical channel, so everyone meets in one call.
+    const upper = await request(app)
+      .get("/calls/token")
+      .query({ channel: chat._id.toUpperCase() })
+      .set(auth(a))
+      .expect(200);
+    assert.equal(upper.body.channel, chat._id);
     await request(app)
       .get("/calls/token")
       .query({ channel: chat._id })
@@ -280,7 +351,8 @@ describe("rate limiting", () => {
     const previous = process.env.AUTH_RATE_LIMIT;
     process.env.AUTH_RATE_LIMIT = "2";
     const limited = createApp({ logRequests: false });
-    process.env.AUTH_RATE_LIMIT = previous;
+    if (previous === undefined) delete process.env.AUTH_RATE_LIMIT;
+    else process.env.AUTH_RATE_LIMIT = previous;
 
     const attempt = () =>
       request(limited).post("/users/login").send({ username: "x", password: "y" });

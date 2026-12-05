@@ -27,7 +27,7 @@ const GroupChatModal = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const toast = useToast();
 
-  const { chats, setChats } = useChatState();
+  const { setChats } = useChatState();
 
   const handleGroup = (userToAdd) => {
     if (selectedUsers.some((u) => u._id === userToAdd._id)) {
@@ -89,7 +89,7 @@ const GroupChatModal = ({ children }) => {
         isGroupChat: true,
         users: selectedUsers.map((u) => u._id),
       });
-      setChats([data, ...(chats || [])]);
+      setChats((current) => [data, ...(current || [])]);
       onClose();
       toast({
         title: "New Group Chat Created!",

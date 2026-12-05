@@ -11,7 +11,7 @@
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
-    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test": "node --test --test-concurrency=1 test/api.test.js test/socket.test.js",
     "dev": "nodemon app.js"
   },
   "dependencies": {

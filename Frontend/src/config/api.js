@@ -26,13 +26,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Signs out only when the session itself is no longer valid: a 401, or the
+// 403 for a blocked account. Other 403s (not a member, not the group admin)
+// are ordinary errors for the calling code to show.
+const endsSession = (response) =>
+  response.status === 401 ||
+  (response.status === 403 && response.data && response.data.code === "ACCOUNT_BLOCKED");
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const status = error.response && error.response.status;
-    const isLogin = error.config && /\/users\/(login|register)$/.test(error.config.url || "");
-    if ((status === 401 || status === 403) && !isLogin && getStoredUser()) {
-      // Expired token or blocked account: back to the login page.
+    const { response, config = {} } = error;
+    const isLogin = /\/users\/(login|register)$/.test(config.url || "");
+    const current = getStoredUser();
+    // Ignore late failures from an earlier session (e.g. after logging in again).
+    const sentWith = (config.headers && config.headers.Authorization) || "";
+    const fromCurrentSession = Boolean(current) && sentWith === `Bearer ${current.token}`;
+    if (response && endsSession(response) && !isLogin && fromCurrentSession) {
       clearStoredUser();
       window.location.assign("/");
     }

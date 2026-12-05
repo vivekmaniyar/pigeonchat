@@ -155,12 +155,13 @@ const UpdateGroupChatModal = ({
       });
 
       if (user1._id === user._id) {
+        // We left: close the chat. Fetching its messages now would be refused.
         setSelectedChat();
       } else {
         setSelectedChat(data);
+        fetchMessages();
       }
       setFetchAgain(!fetchAgain);
-      fetchMessages();
       setLoading(false);
     } catch (error) {
       toast({

@@ -6,7 +6,7 @@ const { io: connect } = require("socket.io-client");
 const { createApp } = require("../createApp");
 const { attachSocket } = require("../socket");
 
-const { registerUser, auth } = helpers;
+const { registerUser, createAdmin, auth } = helpers;
 
 let app;
 let server;
@@ -126,12 +126,50 @@ test("typing events only reach sockets in the chat room", async () => {
   const so = open(outsider.token);
   await Promise.all([once(sa, "connected"), once(sb, "connected"), once(so, "connected")]);
 
-  for (const s of [sa, sb, so]) s.emit("join chat", chat._id);
-  await new Promise((r) => setTimeout(r, 200));
+  const joined = await Promise.all([sa, sb, so].map((s) => s.emitWithAck("join chat", chat._id)));
+  assert.deepEqual(joined, [true, true, false]);
 
   const typing = once(sb, "typing");
   const outsiderNoTyping = never(so, "typing");
   sa.emit("typing", chat._id);
   assert.equal(await typing, chat._id);
   assert.equal(await outsiderNoTyping, true);
+});
+
+test("a removed member's socket stops getting the group's typing events", async () => {
+  const [admin, b] = [await registerUser(app), await registerUser(app)];
+  const group = (
+    await request(app)
+      .post("/chats")
+      .set(auth(admin))
+      .send({ chatName: "Team", isGroupChat: true, users: [b._id] })
+  ).body;
+
+  const sa = open(admin.token);
+  const sb = open(b.token);
+  await Promise.all([once(sa, "connected"), once(sb, "connected")]);
+  await Promise.all([sa, sb].map((s) => s.emitWithAck("join chat", group._id)));
+
+  await request(app)
+    .delete(`/chats/removeuser/${group._id}`)
+    .set(auth(admin))
+    .send({ user: b.username })
+    .expect(200);
+
+  const noTyping = never(sb, "typing");
+  sa.emit("typing", group._id);
+  assert.equal(await noTyping, true);
+});
+
+test("blocking a user disconnects their open sockets", async () => {
+  const admin = await createAdmin();
+  const user = await registerUser(app);
+  const socket = open(user.token);
+  await once(socket, "connected");
+
+  const disconnected = once(socket, "disconnect");
+  const agent = request.agent(app);
+  await agent.post("/adminlogin").type("form").send(admin).expect(302);
+  await agent.post("/blockuser").type("form").send({ username: user.username }).expect(302);
+  await disconnected;
 });

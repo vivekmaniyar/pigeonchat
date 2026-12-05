@@ -5,7 +5,7 @@ import { isLastMessage, isSameSender, isSameSenderMargin, isSameUser } from "../
 import { useChatState } from "../Context/ChatProvider";
 
 const IMAGE_PATH = /\.(jpe?g|png|gif|webp)$/i;
-const BARE_DOMAIN = /^[\w-]+(\.[\w-]+)+(\/\S*)?$/;
+const BARE_DOMAIN = /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/;
 
 // Returns a safe http(s) URL for a single-word message, or null. Anything
 // else (including javascript: URLs) is rendered as plain text.

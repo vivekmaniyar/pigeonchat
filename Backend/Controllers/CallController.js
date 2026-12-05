@@ -24,17 +24,18 @@ module.exports.getCallToken = async function (req, res) {
       return sendError(res, 403, "Forbidden", "You are not a member of this chat");
     }
 
+    const channelName = String(chat._id); // canonical spelling of the id
     const uid = 0; // let Agora assign the uid
     const token = RtcTokenBuilder.buildTokenWithUid(
       appId,
       appCertificate,
-      channel,
+      channelName,
       uid,
       RtcRole.PUBLISHER,
       TOKEN_TTL_SECONDS,
       TOKEN_TTL_SECONDS,
     );
-    res.status(200).json({ appId, channel, uid, token, expiresIn: TOKEN_TTL_SECONDS });
+    res.status(200).json({ appId, channel: channelName, uid, token, expiresIn: TOKEN_TTL_SECONDS });
   } catch (err) {
     handleError(res, err);
   }

@@ -11,6 +11,8 @@ export default function Videocall() {
   const [channel] = useState(channelFromUrl);
   const [call, setCall] = useState({ status: "loading" });
   const [inCall, setInCall] = useState(true);
+  // Bumped by "Join again" to fetch a fresh token (they expire after an hour).
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -26,7 +28,13 @@ export default function Videocall() {
     return () => {
       cancelled = true;
     };
-  }, [channel]);
+  }, [channel, attempt]);
+
+  const rejoin = () => {
+    setCall({ status: "loading" });
+    setInCall(true);
+    setAttempt((value) => value + 1);
+  };
 
   if (call.status === "loading") {
     return (
@@ -65,7 +73,7 @@ export default function Videocall() {
     </div>
   ) : (
     <Box display="flex" h="100vh" alignItems="center" justifyContent="center">
-      <Button colorScheme="teal" onClick={() => setInCall(true)}>
+      <Button colorScheme="teal" onClick={rejoin}>
         Join again
       </Button>
     </Box>

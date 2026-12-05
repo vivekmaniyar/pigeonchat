@@ -43,12 +43,19 @@ function attachSocket(server, { corsOrigin }) {
     // Kept for older clients; the personal room is joined on connect.
     socket.on("setup", () => socket.emit("connected"));
 
-    socket.on("join chat", async (chatId) => {
+    // The optional ack tells the client when it is in the room, so it only
+    // sends typing events once they can be relayed.
+    socket.on("join chat", async (chatId, ack) => {
+      let joined = false;
       try {
-        if (await memberChat(socket, chatId)) socket.join(String(chatId));
+        if (await memberChat(socket, chatId)) {
+          socket.join(String(chatId));
+          joined = true;
+        }
       } catch (err) {
         console.error(err);
       }
+      if (typeof ack === "function") ack(joined);
     });
 
     // Typing indicators only go to chat rooms this socket has joined.

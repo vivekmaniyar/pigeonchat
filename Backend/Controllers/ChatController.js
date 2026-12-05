@@ -195,6 +195,39 @@ module.exports.addUserToChat = async function (req, res) {
 // Remove a user (by username) from a group. The admin can remove anyone;
 // any member can remove themselves (leave). If the admin leaves, the next
 // member becomes admin; if nobody is left, the group is deleted.
+// Removes a member from a group. Each write only applies if the members and
+// admin are unchanged since they were read (otherwise it re-reads and tries
+// again), so two people leaving at once can't leave an empty group or an
+// admin who is no longer a member.
+async function removeMember(chatId, targetId) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await Chat.findById(chatId).select("users groupadmin").lean().exec();
+    if (!current || !isMember(current, targetId)) return "gone";
+
+    const remaining = current.users.filter((u) => !sameId(u, targetId));
+    const unchanged = {
+      _id: chatId,
+      users: { $all: current.users, $size: current.users.length },
+      groupadmin: current.groupadmin,
+    };
+
+    if (!remaining.length) {
+      const { deletedCount } = await Chat.deleteOne(unchanged).exec();
+      if (deletedCount) {
+        await Message.deleteMany({ chat: chatId }).exec();
+        return "deleted";
+      }
+      continue;
+    }
+
+    const update = { $pull: { users: targetId } };
+    if (sameId(current.groupadmin, targetId)) update.$set = { groupadmin: remaining[0] };
+    const { modifiedCount } = await Chat.updateOne(unchanged, update).exec();
+    if (modifiedCount) return "removed";
+  }
+  throw new Error("Group membership kept changing during removal");
+}
+
 module.exports.removeUserFromChat = async function (req, res) {
   const { user: username } = req.body;
   if (typeof username !== "string" || !username) {
@@ -216,16 +249,16 @@ module.exports.removeUserFromChat = async function (req, res) {
       return sendError(res, 403, "Not authorized", "Only the group admin can remove other users");
     }
 
-    const remaining = chat.users.filter((u) => !sameId(u, target._id));
-    if (!remaining.length) {
-      await Chat.findByIdAndDelete(chat._id).exec();
-      await Message.deleteMany({ chat: chat._id }).exec();
-      return res.status(204).send();
+    const result = await removeMember(chat._id, target._id);
+    if (result === "gone") {
+      return sendError(res, 404, "Not Found", "User is not a member of this group");
     }
 
-    const update = { $pull: { users: target._id } };
-    if (sameId(chat.groupadmin, target._id)) update.$set = { groupadmin: remaining[0]._id };
-    await Chat.updateOne({ _id: chat._id }, update).exec();
+    // Stop the removed user's open sockets from getting this room's events.
+    const io = req.app.get("io");
+    if (io) io.in(String(target._id)).socketsLeave(String(chat._id));
+
+    if (result === "deleted") return res.status(204).send();
     res.status(200).json(await findChat(chat._id));
   } catch (err) {
     handleError(res, err);
