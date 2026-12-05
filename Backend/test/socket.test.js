@@ -5,6 +5,7 @@ const request = require("supertest");
 const { io: connect } = require("socket.io-client");
 const { createApp } = require("../createApp");
 const { attachSocket } = require("../socket");
+const User = require("../Models/user");
 
 const { registerUser, createAdmin, auth } = helpers;
 
@@ -172,4 +173,19 @@ test("blocking a user disconnects their open sockets", async () => {
   await agent.post("/adminlogin").type("form").send(admin).expect(302);
   await agent.post("/blockuser").type("form").send({ username: user.username }).expect(302);
   await disconnected;
+});
+
+test("a blocked user's invite is dropped even if their socket is still open", async () => {
+  const [a, b] = [await registerUser(app), await registerUser(app)];
+  const chat = (await request(app).post("/chats/getchat").set(auth(a)).send({ user: b._id })).body;
+  const sa = open(a.token);
+  const sb = open(b.token);
+  await Promise.all([once(sa, "connected"), once(sb, "connected")]);
+
+  // Block directly in the database, so the socket is not disconnected: this
+  // is the window between the block being saved and the disconnect.
+  await User.updateOne({ _id: a._id }, { isBlocked: true });
+  const noCall = never(sb, "receive call");
+  sa.emit("send invite", { chatId: chat._id });
+  assert.equal(await noCall, true);
 });

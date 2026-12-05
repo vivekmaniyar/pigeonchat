@@ -5,6 +5,12 @@ const User = require("./Models/user");
 const Chat = require("./Models/chat");
 const { isId, sameId, isMember } = require("./Controllers/http");
 
+// True if the user is (now) blocked or gone.
+async function isBlocked(userId) {
+  const user = await User.findById(userId).select("isBlocked").exec();
+  return !user || user.isBlocked;
+}
+
 // Returns the chat if the socket's user is a member of it, otherwise null.
 async function memberChat(socket, chatId) {
   if (!isId(chatId)) return null;
@@ -38,7 +44,18 @@ function attachSocket(server, { corsOrigin }) {
   io.on("connection", (socket) => {
     const { id: userId, username } = socket.data.user;
     socket.join(userId);
-    socket.emit("connected");
+    // The handshake checked the block status before joining the personal
+    // room. If a block landed in between, its disconnect missed this socket,
+    // so check again now that the socket is in the room.
+    isBlocked(userId)
+      .then((blocked) => {
+        if (blocked) socket.disconnect(true);
+        else socket.emit("connected");
+      })
+      .catch((err) => {
+        console.error(err);
+        socket.disconnect(true);
+      });
 
     // Kept for older clients; the personal room is joined on connect.
     socket.on("setup", () => socket.emit("connected"));
@@ -71,8 +88,13 @@ function attachSocket(server, { corsOrigin }) {
     // caller's name comes from the verified token, not the client.
     socket.on("send invite", async (data) => {
       try {
-        const chat = await memberChat(socket, data && data.chatId);
-        if (!chat) return;
+        const [chat, blocked] = await Promise.all([
+          memberChat(socket, data && data.chatId),
+          isBlocked(userId),
+        ]);
+        // Re-checked after the lookups: the user may have been blocked (and
+        // this socket disconnected) while they ran.
+        if (!chat || blocked || !socket.connected) return;
         chat.users
           .filter((u) => !sameId(u, userId))
           .forEach((u) =>
