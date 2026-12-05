@@ -11,19 +11,13 @@ import {
   useDisclosure,
   IconButton,
   Text,
-  Icon,
   Image,
 } from "@chakra-ui/react";
-import Gifmodal from "../Gif/gifmodal";
-import { AiOutlineGif } from "react-icons/ai";
-import { SearchContextManager } from "@giphy/react-components";
 import { Children, cloneElement } from "react";
-import { GIPHY_API_KEY } from "../../config/api";
+import GifPicker from "../Gif/GifPicker";
 
 const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
-  //useDisclosure for gifmodal
-  const { isOpen: isOpenGif, onOpen: onOpenGif, onClose: onCloseGif } = useDisclosure();
 
   const handleImageUpload = () => {
     onImageUpload.open();
@@ -44,7 +38,7 @@ const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }
               icon={<AttachmentIcon />}
               onClick={handleImageUpload}
             />
-            <Icon as={AiOutlineGif} onClick={onOpenGif} style={{ cursor: "pointer" }} />
+            <GifPicker onGifClick={onGifClick} />
           </div>
         </>
       )}
@@ -64,20 +58,6 @@ const ProfileModal = ({ user, children, onImageUpload, onGifClick, onVideoCall }
           <ModalFooter>
             <Button onClick={onClose}>Close</Button>
           </ModalFooter>
-        </ModalContent>
-      </Modal>
-      <Modal size="lg" onClose={onCloseGif} isOpen={isOpenGif} isCentered>
-        <ModalOverlay />
-        <ModalContent h="410px">
-          <ModalHeader fontSize="40px" fontFamily="Work sans" d="flex" justifyContent="center">
-            Gif Search
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody d="flex" flexDir="column" alignItems="center" justifyContent="space-between">
-            <SearchContextManager apiKey={GIPHY_API_KEY}>
-              <Gifmodal onGifClick={onGifClick} />
-            </SearchContextManager>
-          </ModalBody>
         </ModalContent>
       </Modal>
     </>

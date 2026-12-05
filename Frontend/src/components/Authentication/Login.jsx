@@ -12,15 +12,14 @@ const Login = () => {
   const [show, setShow] = useState(false);
   const handleClick = () => setShow(!show);
   const toast = useToast();
-  const [username, setusername] = useState();
-  const [password, setPassword] = useState();
+  const [username, setusername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
   const history = useHistory();
   const { setUser } = useChatState();
 
   const submitHandler = async () => {
-    setLoading(true);
     if (!username || !password) {
       toast({
         title: "Please Fill all the Feilds",
@@ -29,25 +28,13 @@ const Login = () => {
         isClosable: true,
         position: "bottom",
       });
-      setLoading(false);
       return;
     }
 
-    // console.log(username, password);
+    let data;
+    setLoading(true);
     try {
-      const { data } = await api.post("/users/login", { username, password });
-
-      // console.log(JSON.stringify(data));
-      toast({
-        title: "Login Successful",
-        status: "success",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom",
-      });
-      setUser(data);
-      setLoading(false);
-      history.push("/chats");
+      ({ data } = await api.post("/users/login", { username, password }));
     } catch (error) {
       toast({
         title: "Error Occured!",
@@ -57,8 +44,21 @@ const Login = () => {
         isClosable: true,
         position: "bottom",
       });
+      return;
+    } finally {
       setLoading(false);
     }
+
+    toast({
+      title: "Login Successful",
+      status: "success",
+      duration: 5000,
+      isClosable: true,
+      position: "bottom",
+    });
+    // Navigating unmounts this form, so it comes after its last state update.
+    setUser(data);
+    history.push("/chats");
   };
 
   return (

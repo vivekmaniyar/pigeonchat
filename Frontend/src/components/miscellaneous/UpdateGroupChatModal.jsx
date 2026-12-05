@@ -13,14 +13,11 @@ import {
   Input,
   useToast,
   Box,
-  Icon,
   IconButton,
   Spinner,
 } from "@chakra-ui/react";
-import Gifmodal from "../Gif/gifmodal";
-import { AiOutlineGif } from "react-icons/ai";
-import { SearchContextManager } from "@giphy/react-components";
-import { api, errorMessage, GIPHY_API_KEY, sessionToken } from "../../config/api";
+import GifPicker from "../Gif/GifPicker";
+import { api, errorMessage, sessionToken } from "../../config/api";
 import { useState } from "react";
 import { useChatState } from "../../Context/ChatProvider";
 import UserBadgeItem from "../userAvatar/UserBadgeItem";
@@ -34,8 +31,7 @@ const UpdateGroupChatModal = ({
   onGifClick,
 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const { isOpen: isOpenGif, onOpen: onOpenGif, onClose: onCloseGif } = useDisclosure();
-  const [groupChatName, setGroupChatName] = useState();
+  const [groupChatName, setGroupChatName] = useState("");
   const [searchResult, setSearchResult] = useState([]);
   const [loading, setLoading] = useState(false);
   const [renameloading, setRenameLoading] = useState(false);
@@ -48,13 +44,12 @@ const UpdateGroupChatModal = ({
       return;
     }
 
+    setLoading(true);
     try {
-      setLoading(true);
       // Use the value just typed (state would be one keystroke behind).
       const { data } = await api.get("/users", { params: { search: query } });
-      setLoading(false);
       setSearchResult(data);
-    } catch (error) {
+    } catch {
       toast({
         title: "Error Occured!",
         description: "Failed to Load the Search Results",
@@ -63,6 +58,7 @@ const UpdateGroupChatModal = ({
         isClosable: true,
         position: "bottom-left",
       });
+    } finally {
       setLoading(false);
     }
   };
@@ -71,13 +67,12 @@ const UpdateGroupChatModal = ({
     if (!groupChatName) return;
 
     const token = sessionToken();
+    setRenameLoading(true);
     try {
-      setRenameLoading(true);
       const { data } = await api.put(`/chats/${selectedChat._id}`, { chatName: groupChatName });
       if (sessionToken() !== token) return; // session ended meanwhile
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
-      setRenameLoading(false);
     } catch (error) {
       toast({
         title: "Error Occured!",
@@ -87,6 +82,7 @@ const UpdateGroupChatModal = ({
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setRenameLoading(false);
     }
     setGroupChatName("");
@@ -116,14 +112,13 @@ const UpdateGroupChatModal = ({
     }
 
     const token = sessionToken();
+    setLoading(true);
     try {
-      setLoading(true);
       const { data } = await api.post(`/chats/${selectedChat._id}`, { users: [user1.username] });
       if (sessionToken() !== token) return; // session ended meanwhile
 
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
-      setLoading(false);
     } catch (error) {
       toast({
         title: "Error Occured!",
@@ -133,6 +128,7 @@ const UpdateGroupChatModal = ({
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setLoading(false);
     }
     setGroupChatName("");
@@ -151,8 +147,8 @@ const UpdateGroupChatModal = ({
     }
 
     const token = sessionToken();
+    setLoading(true);
     try {
-      setLoading(true);
       // fetch() never resolved to { data }, so the chat state was lost; use the
       // API client, which returns the updated chat.
       const { data } = await api.delete(`/chats/removeuser/${selectedChat._id}`, {
@@ -168,7 +164,6 @@ const UpdateGroupChatModal = ({
         fetchMessages();
       }
       setFetchAgain(!fetchAgain);
-      setLoading(false);
     } catch (error) {
       toast({
         title: "Error Occured!",
@@ -178,6 +173,7 @@ const UpdateGroupChatModal = ({
         isClosable: true,
         position: "bottom",
       });
+    } finally {
       setLoading(false);
     }
     setGroupChatName("");
@@ -197,7 +193,7 @@ const UpdateGroupChatModal = ({
           icon={<AttachmentIcon />}
           onClick={handleImageUpload}
         />
-        <Icon as={AiOutlineGif} onClick={onOpenGif} style={{ cursor: "pointer" }} />
+        <GifPicker onGifClick={onGifClick} />
       </div>
 
       <Modal onClose={onClose} isOpen={isOpen} isCentered>
@@ -261,20 +257,6 @@ const UpdateGroupChatModal = ({
               Leave Group
             </Button>
           </ModalFooter>
-        </ModalContent>
-      </Modal>
-      <Modal size="lg" onClose={onCloseGif} isOpen={isOpenGif} isCentered>
-        <ModalOverlay />
-        <ModalContent h="410px">
-          <ModalHeader fontSize="40px" fontFamily="Work sans" d="flex" justifyContent="center">
-            Gif Search
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody d="flex" flexDir="column" alignItems="center" justifyContent="space-between">
-            <SearchContextManager apiKey={GIPHY_API_KEY}>
-              <Gifmodal onGifClick={onGifClick} />
-            </SearchContextManager>
-          </ModalBody>
         </ModalContent>
       </Modal>
     </>

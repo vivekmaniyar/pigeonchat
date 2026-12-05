@@ -15,56 +15,38 @@ const Signup = () => {
   const history = useHistory();
   const { setUser } = useChatState();
 
-  const [name, setName] = useState();
-  const [username, setusername] = useState();
-  const [email, setEmail] = useState();
-  const [confirmpassword, setConfirmpassword] = useState();
-  const [password, setPassword] = useState();
+  const [name, setName] = useState("");
+  const [username, setusername] = useState("");
+  const [email, setEmail] = useState("");
+  const [confirmpassword, setConfirmpassword] = useState("");
+  const [password, setPassword] = useState("");
   const [profileimage, setprofileimage] = useState();
-  const [profileimageLoading, setprofileimageLoading] = useState(false);
+  // Busy while the form is submitting or the profile image is uploading.
+  const [loading, setLoading] = useState(false);
+
+  const notify = (title, status) =>
+    toast({ title, status, duration: 5000, isClosable: true, position: "bottom" });
 
   const submitHandler = async () => {
-    setprofileimageLoading(true);
     if (!name || !username || !email || !password || !confirmpassword) {
-      toast({
-        title: "Please Fill all the Fields",
-        status: "warning",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom",
-      });
-      setprofileimageLoading(false);
+      notify("Please Fill all the Fields", "warning");
       return;
     }
     if (password !== confirmpassword) {
-      toast({
-        title: "Passwords Do Not Match",
-        status: "warning",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom",
-      });
-      setprofileimageLoading(false);
+      notify("Passwords Do Not Match", "warning");
       return;
     }
+
+    let data;
+    setLoading(true);
     try {
-      const { data } = await api.post("/users/register", {
+      ({ data } = await api.post("/users/register", {
         name,
         username,
         email,
         password,
         profileimage,
-      });
-      toast({
-        title: "Registration Successful",
-        status: "success",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom",
-      });
-      setUser(data);
-      setprofileimageLoading(false);
-      history.push("/chats");
+      }));
     } catch (error) {
       toast({
         title: "Error Occured!",
@@ -74,86 +56,77 @@ const Signup = () => {
         isClosable: true,
         position: "bottom",
       });
-      setprofileimageLoading(false);
+      return;
+    } finally {
+      setLoading(false);
     }
+
+    notify("Registration Successful", "success");
+    // Navigating unmounts this form, so it comes after its last state update.
+    setUser(data);
+    history.push("/chats");
   };
 
-  const postDetails = (profileimages) => {
-    setprofileimageLoading(true);
-    if (profileimages === undefined) {
-      toast({
-        title: "Please Select an Image!",
-        status: "warning",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom",
-      });
+  const postDetails = async (file) => {
+    if (!file || (file.type !== "image/jpeg" && file.type !== "image/png")) {
+      notify("Please Select an Image!", "warning");
       return;
     }
-    if (profileimages.type === "image/jpeg" || profileimages.type === "image/png") {
-      const data = new FormData();
-      data.append("file", profileimages);
-      data.append("upload_preset", "wedlancer_image_upload");
-      data.append("cloud_name", "dvml1uyhb");
-      fetch("https://api.cloudinary.com/v1_1/dvml1uyhb/image/upload", {
+
+    const form = new FormData();
+    form.append("file", file);
+    form.append("upload_preset", "wedlancer_image_upload");
+    form.append("cloud_name", "dvml1uyhb");
+    setLoading(true);
+    try {
+      const res = await fetch("https://api.cloudinary.com/v1_1/dvml1uyhb/image/upload", {
         method: "post",
-        body: data,
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error(`Image upload failed (${res.status})`);
-          return res.json();
-        })
-        .then((data) => {
-          setprofileimage(data.secure_url.toString());
-          setprofileimageLoading(false);
-        })
-        .catch(() => {
-          toast({
-            title: "Image upload failed",
-            status: "error",
-            duration: 5000,
-            isClosable: true,
-            position: "bottom",
-          });
-          setprofileimageLoading(false);
-        });
-    } else {
-      toast({
-        title: "Please Select an Image!",
-        status: "warning",
-        duration: 5000,
-        isClosable: true,
-        position: "bottom",
+        body: form,
       });
-      setprofileimageLoading(false);
-      return;
+      if (!res.ok) throw new Error(`Image upload failed (${res.status})`);
+      const uploaded = await res.json();
+      setprofileimage(uploaded.secure_url.toString());
+    } catch {
+      notify("Image upload failed", "error");
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <VStack spacing="5px">
-      <FormControl id="first-name" isRequired>
+      <FormControl id="signup-name" isRequired>
         <FormLabel>Name</FormLabel>
-        <Input placeholder="Enter Your Name" onChange={(e) => setName(e.target.value)} />
+        <Input
+          placeholder="Enter Your Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
       </FormControl>
-      <FormControl id="first-name" isRequired>
+      <FormControl id="signup-username" isRequired>
         <FormLabel>Username</FormLabel>
-        <Input placeholder="Enter Your username" onChange={(e) => setusername(e.target.value)} />
+        <Input
+          placeholder="Enter Your username"
+          value={username}
+          onChange={(e) => setusername(e.target.value)}
+        />
       </FormControl>
-      <FormControl id="email" isRequired>
+      <FormControl id="signup-email" isRequired>
         <FormLabel>Email Address</FormLabel>
         <Input
           type="email"
           placeholder="Enter Your Email Address"
+          value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
       </FormControl>
-      <FormControl id="password" isRequired>
+      <FormControl id="signup-password" isRequired>
         <FormLabel>Password</FormLabel>
         <InputGroup size="md">
           <Input
             type={show ? "text" : "password"}
             placeholder="Enter Password"
+            value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
           <InputRightElement width="4.5rem">
@@ -163,12 +136,13 @@ const Signup = () => {
           </InputRightElement>
         </InputGroup>
       </FormControl>
-      <FormControl id="password" isRequired>
+      <FormControl id="signup-confirm-password" isRequired>
         <FormLabel>Confirm Password</FormLabel>
         <InputGroup size="md">
           <Input
             type={show ? "text" : "password"}
             placeholder="Confirm password"
+            value={confirmpassword}
             onChange={(e) => setConfirmpassword(e.target.value)}
           />
           <InputRightElement width="4.5rem">
@@ -178,7 +152,7 @@ const Signup = () => {
           </InputRightElement>
         </InputGroup>
       </FormControl>
-      <FormControl id="pic">
+      <FormControl id="signup-pic">
         <FormLabel>Upload your profileimage</FormLabel>
         <Input
           type="file"
@@ -192,7 +166,7 @@ const Signup = () => {
         width="100%"
         style={{ marginTop: 15 }}
         onClick={submitHandler}
-        isLoading={profileimageLoading}
+        isLoading={loading}
       >
         Sign Up
       </Button>

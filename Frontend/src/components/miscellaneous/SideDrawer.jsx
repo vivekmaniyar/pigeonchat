@@ -14,11 +14,14 @@ import { useToast } from "@chakra-ui/toast";
 import ChatLoading from "../ChatLoading";
 import { Spinner } from "@chakra-ui/spinner";
 import ProfileModal from "./ProfileModal";
-import NotificationBadge from "react-notification-badge";
-import { Effect } from "react-notification-badge";
+import NotificationBadgeModule, { Effect } from "react-notification-badge";
 import { getSender } from "../../config/ChatLogics";
 import UserListItem from "../userAvatar/UserListItem";
 import { useChatState } from "../../Context/ChatProvider";
+
+// CommonJS package compiled by Babel: under ESM interop the default import is
+// module.exports, so the component sits on its `default` property.
+const NotificationBadge = NotificationBadgeModule.default ?? NotificationBadgeModule;
 
 function SideDrawer() {
   const [search, setSearch] = useState("");
@@ -49,13 +52,11 @@ function SideDrawer() {
       return;
     }
 
+    setLoading(true);
     try {
-      setLoading(true);
-
       const { data } = await api.get("/users", { params: { search } });
-      setLoading(false);
       setSearchResult(data);
-    } catch (error) {
+    } catch {
       toast({
         title: "Error Occured!",
         description: "Failed to Load the Search Results",
@@ -64,21 +65,21 @@ function SideDrawer() {
         isClosable: true,
         position: "bottom-left",
       });
+    } finally {
       setLoading(false);
     }
   };
 
   const accessChat = async (userId) => {
     const token = sessionToken();
+    setLoadingChat(true);
     try {
-      setLoadingChat(true);
       const { data } = await api.post("/chats/getchat", { user: userId });
       if (sessionToken() !== token) return; // session ended meanwhile
       setChats((current) =>
         current && current.some((c) => c._id === data._id) ? current : [data, ...(current || [])],
       );
       setSelectedChat(data);
-      setLoadingChat(false);
       onClose();
     } catch (error) {
       toast({
@@ -89,6 +90,7 @@ function SideDrawer() {
         isClosable: true,
         position: "bottom-left",
       });
+    } finally {
       setLoadingChat(false);
     }
   };

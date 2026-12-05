@@ -1,29 +1,16 @@
-import { FormControl } from "@chakra-ui/form-control";
-import { Input } from "@chakra-ui/input";
 import { Box, Text } from "@chakra-ui/layout";
 import "./styles.css";
-import { Button, IconButton, Spinner, useToast } from "@chakra-ui/react";
-import { getSender, getSenderFull } from "../config/ChatLogics";
+import { Spinner, useToast } from "@chakra-ui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowBackIcon } from "@chakra-ui/icons";
-import ProfileModal from "./miscellaneous/ProfileModal";
 import ScrollableChat from "./ScrollableChat";
-import Lottie from "react-lottie";
-import animationData from "../animations/typing.json";
-import UpdateGroupChatModal from "./miscellaneous/UpdateGroupChatModal";
+import ChatHeader from "./ChatHeader";
+import IncomingCall from "./IncomingCall";
+import MessageComposer from "./MessageComposer";
 import { useChatState } from "../Context/ChatProvider";
 import { api } from "../config/api";
+import useUploadWidget from "../hooks/useUploadWidget";
 
 const TYPING_TIMEOUT_MS = 3000;
-
-const defaultOptions = {
-  loop: true,
-  autoplay: true,
-  animationData: animationData,
-  rendererSettings: {
-    preserveAspectRatio: "xMidYMid slice",
-  },
-};
 
 const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   // Messages are stored with the id of the chat they belong to, so "loading"
@@ -49,7 +36,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   // only sent there (before that, the server would drop them).
   const joinedChatRef = useRef(null);
   const typingTimerRef = useRef();
-  const uploadWidgetRef = useRef(null);
 
   useEffect(() => {
     selectedChatIdRef.current = selectedChatId;
@@ -143,36 +129,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
         isClosable: true,
         position: "top-right",
         render: () => (
-          <Box
-            display="flex"
-            justifyContent="space-between"
-            alignItems="center"
-            w="100%"
-            bg="white"
-            border="1px solid black"
-            p={3}
-          >
-            <Text>{`${data.from} is calling you`}</Text>
-            <Box display="flex" columnGap={2}>
-              <Button
-                colorScheme="green"
-                size="sm"
-                onClick={() => {
-                  window.open(
-                    `/videocall?channel=${encodeURIComponent(data.channel)}`,
-                    "_blank",
-                    "noopener",
-                  );
-                  toast.closeAll();
-                }}
-              >
-                Accept
-              </Button>
-              <Button colorScheme="red" size="sm" onClick={() => toast.closeAll()}>
-                Decline
-              </Button>
-            </Box>
-          </Box>
+          <IncomingCall from={data.from} channel={data.channel} onDone={() => toast.closeAll()} />
         ),
       });
     };
@@ -240,125 +197,61 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     window.open(`/videocall?channel=${encodeURIComponent(selectedChatId)}`, "_blank", "noopener");
   };
 
-  // The Cloudinary widget is created on first use and reused afterwards.
-  const handleImageUpload = {
-    open: () => {
-      if (!uploadWidgetRef.current) {
-        uploadWidgetRef.current = window.cloudinary.createUploadWidget(
-          {
-            cloudName: "dvml1uyhb",
-            uploadPreset: "pigeonchat_image_upload",
-          },
-          (error, result) => {
-            if (!error && result && result.event === "success") {
-              setNewMessage(result.info.secure_url);
-            }
-          },
-        );
-      }
-      uploadWidgetRef.current.open();
-    },
-  };
+  const handleImageUpload = useUploadWidget(setNewMessage);
 
   const handleGifClick = (gif, e) => {
     setNewMessage(gif.images.original.url);
     e.preventDefault();
   };
 
+  if (!selectedChat) {
+    return (
+      <Box d="flex" alignItems="center" justifyContent="center" h="100%">
+        <Text fontSize="3xl" pb={3} fontFamily="Work sans">
+          Click on a user to start chatting
+        </Text>
+      </Box>
+    );
+  }
+
   return (
     <>
-      {selectedChat ? (
-        <>
-          <Text
-            fontSize={{ base: "28px", md: "30px" }}
-            pb={3}
-            px={2}
-            w="100%"
-            fontFamily="Work sans"
-            d="flex"
-            justifyContent={{ base: "space-between" }}
-            alignItems="center"
-          >
-            <IconButton
-              aria-label="Back to chats"
-              d={{ base: "flex", md: "none" }}
-              icon={<ArrowBackIcon />}
-              onClick={() => setSelectedChat("")}
-            />
-            {messages &&
-              (!selectedChat.isGroupChat ? (
-                <>
-                  {getSender(user, selectedChat.users)}
-                  <ProfileModal
-                    user={getSenderFull(user, selectedChat.users)}
-                    onImageUpload={handleImageUpload}
-                    onGifClick={handleGifClick}
-                    onVideoCall={handleVideoCall}
-                  />
-                </>
-              ) : (
-                <>
-                  {selectedChat.chatName.toUpperCase()}
-                  <UpdateGroupChatModal
-                    fetchMessages={fetchMessages}
-                    fetchAgain={fetchAgain}
-                    setFetchAgain={setFetchAgain}
-                    onImageUpload={handleImageUpload}
-                    onGifClick={handleGifClick}
-                  />
-                </>
-              ))}
-          </Text>
-          <Box
-            d="flex"
-            flexDir="column"
-            justifyContent="flex-end"
-            p={3}
-            bg="#E8E8E8"
-            w="100%"
-            h="100%"
-            borderRadius="lg"
-            overflowY="hidden"
-          >
-            {loading ? (
-              <Spinner size="xl" w={20} h={20} alignSelf="center" margin="auto" />
-            ) : (
-              <div className="messages">
-                <ScrollableChat messages={messages} />
-              </div>
-            )}
-
-            <FormControl onKeyDown={sendMessage} id="first-name" isRequired mt={3}>
-              {istyping ? (
-                <div>
-                  <Lottie
-                    options={defaultOptions}
-                    // height={50}
-                    width={70}
-                    style={{ marginBottom: 15, marginLeft: 0 }}
-                  />
-                </div>
-              ) : (
-                <></>
-              )}
-              <Input
-                variant="filled"
-                bg="#E0E0E0"
-                placeholder="Enter a message.."
-                value={newMessage}
-                onChange={typingHandler}
-              />
-            </FormControl>
-          </Box>
-        </>
-      ) : (
-        // to get socket.io on same page
-        <Box d="flex" alignItems="center" justifyContent="center" h="100%">
-          <Text fontSize="3xl" pb={3} fontFamily="Work sans">
-            Click on a user to start chatting
-          </Text>
-        </Box>
-      )}
+      <ChatHeader
+        chat={selectedChat}
+        user={user}
+        onBack={() => setSelectedChat("")}
+        fetchMessages={fetchMessages}
+        fetchAgain={fetchAgain}
+        setFetchAgain={setFetchAgain}
+        onImageUpload={handleImageUpload}
+        onGifClick={handleGifClick}
+        onVideoCall={handleVideoCall}
+      />
+      <Box
+        d="flex"
+        flexDir="column"
+        justifyContent="flex-end"
+        p={3}
+        bg="#E8E8E8"
+        w="100%"
+        h="100%"
+        borderRadius="lg"
+        overflowY="hidden"
+      >
+        {loading ? (
+          <Spinner size="xl" w={20} h={20} alignSelf="center" margin="auto" />
+        ) : (
+          <div className="messages">
+            <ScrollableChat messages={messages} />
+          </div>
+        )}
+        <MessageComposer
+          value={newMessage}
+          onChange={typingHandler}
+          onKeyDown={sendMessage}
+          isTyping={istyping}
+        />
+      </Box>
     </>
   );
 };

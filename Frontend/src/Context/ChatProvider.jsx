@@ -1,4 +1,4 @@
-import React, {
+import {
   createContext,
   useCallback,
   useContext,
@@ -53,24 +53,25 @@ const ChatProvider = ({ children }) => {
     return () => socket.disconnect();
   }, [socket]);
 
-  return (
-    <ChatContext.Provider
-      value={{
-        selectedChat,
-        setSelectedChat,
-        user,
-        setUser,
-        logout,
-        socket,
-        notification,
-        setNotification,
-        chats,
-        setChats,
-      }}
-    >
-      {children}
-    </ChatContext.Provider>
+  // Memoized so consumers re-render only when one of these values changes,
+  // not on every render of the provider.
+  const value = useMemo(
+    () => ({
+      selectedChat,
+      setSelectedChat,
+      user,
+      setUser,
+      logout,
+      socket,
+      notification,
+      setNotification,
+      chats,
+      setChats,
+    }),
+    [selectedChat, user, setUser, logout, socket, notification, chats],
   );
+
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 };
 
 export const useChatState = () => useContext(ChatContext);
