@@ -17,7 +17,6 @@
     "axios": "^0.21.1",
     "framer-motion": "^4",
     "react": "^17.0.2",
-    "react-chips": "^0.8.0",
     "react-dom": "^17.0.2",
     "react-icons": "^4.6.0",
     "react-lottie": "^1.2.3",
@@ -32,7 +31,8 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "doctor": "react-doctor . --no-telemetry"
   },
   "eslintConfig": {
     "extends": [
@@ -51,5 +51,8 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "react-doctor": "^0.9.23"
   }
 }
