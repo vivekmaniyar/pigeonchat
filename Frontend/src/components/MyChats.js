@@ -1,34 +1,22 @@
 import { AddIcon } from "@chakra-ui/icons";
 import { Box, Stack, Text } from "@chakra-ui/layout";
 import { useToast } from "@chakra-ui/toast";
-import axios from "axios";
-import { useEffect, useState } from "react";
+import { api } from "../config/api";
+import { useEffect } from "react";
 import { getSender } from "../config/ChatLogics";
 import ChatLoading from "./ChatLoading";
 import GroupChatModal from "./miscellaneous/GroupChatModal";
 import { Button } from "@chakra-ui/react";
-import { ChatState } from "../Context/ChatProvider";
+import { useChatState } from "../Context/ChatProvider";
 
 const MyChats = ({ fetchAgain }) => {
-  const [loggedUser, setLoggedUser] = useState();
-
-  const { selectedChat, setSelectedChat, user, chats, setChats } = ChatState();
+  const { selectedChat, setSelectedChat, user, chats, setChats } = useChatState();
 
   const toast = useToast();
 
   const fetchChats = async () => {
-    // console.log(user._id);
     try {
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-
-      const { data } = await axios.get(
-        "https://sea-turtle-app-ckm8k.ondigitalocean.app/chats",
-        config,
-      );
+      const { data } = await api.get("/chats");
       setChats(data);
     } catch (error) {
       toast({
@@ -43,7 +31,6 @@ const MyChats = ({ fetchAgain }) => {
   };
 
   useEffect(() => {
-    setLoggedUser(JSON.parse(localStorage.getItem("userInfo")));
     fetchChats();
     // eslint-disable-next-line
   }, [fetchAgain]);
@@ -96,19 +83,19 @@ const MyChats = ({ fetchAgain }) => {
               <Box
                 onClick={() => setSelectedChat(chat)}
                 cursor="pointer"
-                bg={selectedChat === chat ? "#38B2AC" : "#E8E8E8"}
-                color={selectedChat === chat ? "white" : "black"}
+                bg={selectedChat && selectedChat._id === chat._id ? "#38B2AC" : "#E8E8E8"}
+                color={selectedChat && selectedChat._id === chat._id ? "white" : "black"}
                 px={3}
                 py={2}
                 borderRadius="lg"
                 key={chat._id}
               >
-                <Text>{!chat.isGroupChat ? getSender(loggedUser, chat.users) : chat.chatName}</Text>
-                {chat.latestMessage && (
+                <Text>{!chat.isGroupChat ? getSender(user, chat.users) : chat.chatName}</Text>
+                {chat.latestmessage && (
                   <Text fontSize="xs">
-                    {chat.latestMessage.message.length > 50
-                      ? chat.latestMessage.message.substring(0, 51) + "..."
-                      : chat.latestMessage.message}
+                    {chat.latestmessage.message.length > 50
+                      ? chat.latestmessage.message.substring(0, 51) + "..."
+                      : chat.latestmessage.message}
                   </Text>
                 )}
               </Box>

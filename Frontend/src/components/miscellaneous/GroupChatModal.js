@@ -13,9 +13,9 @@ import {
   useToast,
   Box,
 } from "@chakra-ui/react";
-import axios from "axios";
-import { useState } from "react";
-import { ChatState } from "../../Context/ChatProvider";
+import { Children, cloneElement, useState } from "react";
+import { api, errorMessage } from "../../config/api";
+import { useChatState } from "../../Context/ChatProvider";
 import UserBadgeItem from "../userAvatar/UserBadgeItem";
 import UserListItem from "../userAvatar/UserListItem";
 
@@ -23,15 +23,14 @@ const GroupChatModal = ({ children }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [groupChatName, setGroupChatName] = useState();
   const [selectedUsers, setSelectedUsers] = useState([]);
-  const [search, setSearch] = useState("");
   const [searchResult, setSearchResult] = useState([]);
   const [loading, setLoading] = useState(false);
   const toast = useToast();
 
-  const { user, chats, setChats } = ChatState();
+  const { chats, setChats } = useChatState();
 
   const handleGroup = (userToAdd) => {
-    if (selectedUsers.includes(userToAdd)) {
+    if (selectedUsers.some((u) => u._id === userToAdd._id)) {
       toast({
         title: "User already added",
         status: "warning",
@@ -46,23 +45,13 @@ const GroupChatModal = ({ children }) => {
   };
 
   const handleSearch = async (query) => {
-    setSearch(query);
     if (!query) {
       return;
     }
 
     try {
       setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      const { data } = await axios.get(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`,
-        config,
-      );
-      console.log(data);
+      const { data } = await api.get("/users", { params: { search: query } });
       setLoading(false);
       setSearchResult(data);
     } catch (error) {
@@ -74,6 +63,7 @@ const GroupChatModal = ({ children }) => {
         isClosable: true,
         position: "bottom-left",
       });
+      setLoading(false);
     }
   };
 
@@ -82,7 +72,7 @@ const GroupChatModal = ({ children }) => {
   };
 
   const handleSubmit = async () => {
-    if (!groupChatName || !selectedUsers) {
+    if (!groupChatName || !selectedUsers.length) {
       toast({
         title: "Please fill all the feilds",
         status: "warning",
@@ -94,26 +84,12 @@ const GroupChatModal = ({ children }) => {
     }
 
     try {
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      console.log({
+      const { data } = await api.post("/chats", {
         chatName: groupChatName,
         isGroupChat: true,
         users: selectedUsers.map((u) => u._id),
       });
-      const { data } = await axios.post(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats`,
-        {
-          chatName: groupChatName,
-          isGroupChat: true,
-          users: selectedUsers.map((u) => u._id),
-        },
-        config,
-      );
-      setChats([data, ...chats]);
+      setChats([data, ...(chats || [])]);
       onClose();
       toast({
         title: "New Group Chat Created!",
@@ -125,7 +101,7 @@ const GroupChatModal = ({ children }) => {
     } catch (error) {
       toast({
         title: "Failed to Create the Chat!",
-        description: error.response.data,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -136,7 +112,7 @@ const GroupChatModal = ({ children }) => {
 
   return (
     <>
-      <span onClick={onOpen}>{children}</span>
+      {cloneElement(Children.only(children), { onClick: onOpen })}
 
       <Modal onClose={onClose} isOpen={isOpen} isCentered>
         <ModalOverlay />

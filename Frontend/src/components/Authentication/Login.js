@@ -3,7 +3,8 @@ import { FormControl, FormLabel } from "@chakra-ui/form-control";
 import { Input, InputGroup, InputRightElement } from "@chakra-ui/input";
 import { VStack } from "@chakra-ui/layout";
 import { useState } from "react";
-import axios from "axios";
+import { api, errorMessage } from "../../config/api";
+import { useChatState } from "../../Context/ChatProvider";
 import { useToast } from "@chakra-ui/react";
 import { useHistory } from "react-router-dom";
 
@@ -16,6 +17,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
 
   const history = useHistory();
+  const { setUser } = useChatState();
 
   const submitHandler = async () => {
     setLoading(true);
@@ -33,17 +35,7 @@ const Login = () => {
 
     // console.log(username, password);
     try {
-      const config = {
-        headers: {
-          "Content-type": "application/json",
-        },
-      };
-
-      const { data } = await axios.post(
-        "https://sea-turtle-app-ckm8k.ondigitalocean.app/users/login",
-        { username, password },
-        config,
-      );
+      const { data } = await api.post("/users/login", { username, password });
 
       // console.log(JSON.stringify(data));
       toast({
@@ -53,13 +45,13 @@ const Login = () => {
         isClosable: true,
         position: "bottom",
       });
-      localStorage.setItem("userInfo", JSON.stringify(data));
+      setUser(data);
       setLoading(false);
       history.push("/chats");
     } catch (error) {
       toast({
         title: "Error Occured!",
-        description: error.response.data.message,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,

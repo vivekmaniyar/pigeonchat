@@ -20,9 +20,9 @@ import {
 import Gifmodal from "../Gif/gifmodal";
 import { AiOutlineGif } from "react-icons/ai";
 import { SearchContextManager } from "@giphy/react-components";
-import axios from "axios";
+import { api, errorMessage, GIPHY_API_KEY } from "../../config/api";
 import { useState } from "react";
-import { ChatState } from "../../Context/ChatProvider";
+import { useChatState } from "../../Context/ChatProvider";
 import UserBadgeItem from "../userAvatar/UserBadgeItem";
 import UserListItem from "../userAvatar/UserListItem";
 
@@ -36,32 +36,22 @@ const UpdateGroupChatModal = ({
   const { isOpen, onOpen, onClose } = useDisclosure();
   const { isOpen: isOpenGif, onOpen: onOpenGif, onClose: onCloseGif } = useDisclosure();
   const [groupChatName, setGroupChatName] = useState();
-  const [search, setSearch] = useState("");
   const [searchResult, setSearchResult] = useState([]);
   const [loading, setLoading] = useState(false);
   const [renameloading, setRenameLoading] = useState(false);
   const toast = useToast();
 
-  const { selectedChat, setSelectedChat, user } = ChatState();
+  const { selectedChat, setSelectedChat, user } = useChatState();
 
   const handleSearch = async (query) => {
-    setSearch(query);
     if (!query) {
       return;
     }
 
     try {
       setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      const { data } = await axios.get(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/users?search=${search}`,
-        config,
-      );
-      console.log(data);
+      // Use the value just typed (state would be one keystroke behind).
+      const { data } = await api.get("/users", { params: { search: query } });
       setLoading(false);
       setSearchResult(data);
     } catch (error) {
@@ -82,28 +72,14 @@ const UpdateGroupChatModal = ({
 
     try {
       setRenameLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      const { data } = await axios.put(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats/${selectedChat._id}`,
-        {
-          chatName: groupChatName,
-        },
-        config,
-      );
-
-      console.log(data._id);
-      // setSelectedChat("");
+      const { data } = await api.put(`/chats/${selectedChat._id}`, { chatName: groupChatName });
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
       setRenameLoading(false);
     } catch (error) {
       toast({
         title: "Error Occured!",
-        description: error.response.data.message,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -139,18 +115,7 @@ const UpdateGroupChatModal = ({
 
     try {
       setLoading(true);
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-      const { data } = await axios.post(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats/${selectedChat._id}`,
-        {
-          users: [user1.username],
-        },
-        config,
-      );
+      const { data } = await api.post(`/chats/${selectedChat._id}`, { users: [user1.username] });
 
       setSelectedChat(data);
       setFetchAgain(!fetchAgain);
@@ -158,7 +123,7 @@ const UpdateGroupChatModal = ({
     } catch (error) {
       toast({
         title: "Error Occured!",
-        description: error.response.data.message,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -183,19 +148,11 @@ const UpdateGroupChatModal = ({
 
     try {
       setLoading(true);
-      const { data } = await fetch(
-        `https://sea-turtle-app-ckm8k.ondigitalocean.app/chats/removeuser/${selectedChat._id}`,
-        {
-          method: "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${user.token}`,
-          },
-          body: JSON.stringify({
-            user: user1.username,
-          }),
-        },
-      );
+      // fetch() never resolved to { data }, so the chat state was lost; use the
+      // API client, which returns the updated chat.
+      const { data } = await api.delete(`/chats/removeuser/${selectedChat._id}`, {
+        data: { user: user1.username },
+      });
 
       if (user1._id === user._id) {
         setSelectedChat();
@@ -208,7 +165,7 @@ const UpdateGroupChatModal = ({
     } catch (error) {
       toast({
         title: "Error Occured!",
-        description: error.response.data.message,
+        description: errorMessage(error),
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -227,8 +184,12 @@ const UpdateGroupChatModal = ({
   return (
     <>
       <div style={{ display: "flex", columnGap: "10px", justifyContent: "space-between" }}>
-        <IconButton onClick={onOpen} icon={<ViewIcon />} />
-        <IconButton icon={<AttachmentIcon />} onClick={handleImageUpload} />
+        <IconButton aria-label="Group settings" onClick={onOpen} icon={<ViewIcon />} />
+        <IconButton
+          aria-label="Send an image"
+          icon={<AttachmentIcon />}
+          onClick={handleImageUpload}
+        />
         <Icon as={AiOutlineGif} onClick={onOpenGif} style={{ cursor: "pointer" }} />
       </div>
 
@@ -303,7 +264,7 @@ const UpdateGroupChatModal = ({
           </ModalHeader>
           <ModalCloseButton />
           <ModalBody d="flex" flexDir="column" alignItems="center" justifyContent="space-between">
-            <SearchContextManager apiKey={"0WiyjLFOd9zSJXhyom6qzPa6Ma3gJMSk"}>
+            <SearchContextManager apiKey={GIPHY_API_KEY}>
               <Gifmodal onGifClick={onGifClick} />
             </SearchContextManager>
           </ModalBody>
