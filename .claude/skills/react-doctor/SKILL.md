@@ -8,6 +8,8 @@ version: "1.2.0"
 
 Scans React codebases for security, performance, correctness, and architecture issues. Outputs a 0–100 health score.
 
+> **This repository:** the React app lives in `Frontend/`, and the repo root has no React dependency, so a scan started from the root runs without its React rules. Run every command below from `Frontend/` (`cd Frontend` first), or use `npm run doctor` from the root. The base branch is `master`.
+
 ## After making React code changes:
 
 Run `npx react-doctor@latest --verbose --scope changed` and check the score did not regress.
@@ -42,7 +44,7 @@ The playbook is the single source of truth — a scan → filter → triage → 
 
 Pair it with the matching per-rule prompts at `https://www.react.doctor/prompts/rules/<plugin>/<rule>.md` (fetched on demand inside the playbook) so each fix uses the canonical, reviewer-tested recipe.
 
-Use `--scope contextual --base origin/main` when a team wants existing findings
+Use `--scope contextual --base origin/master` when a team wants existing findings
 in the code it is editing. Rules can select an element, function, file, or an
 explicit set of related nodes. For `exhaustive-deps`, edits in the hook call or a
 resolved local callback can surface a finding on an unchanged dependency array.

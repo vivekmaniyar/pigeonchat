@@ -3,7 +3,6 @@ const User = require("../Models/user");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { validationResult } = require("express-validator");
-const UserController = require("../Controllers/UserController");
 
 module.exports.register = function (req, res) {
   const errors = validationResult(req);
@@ -326,7 +325,7 @@ module.exports.blockuser = function (req, res) {
             user.isBlocked = false;
             user
               .save()
-              .then((result) => {
+              .then(() => {
                 res.redirect("/userlist");
               })
               .catch((err) => {
@@ -339,7 +338,7 @@ module.exports.blockuser = function (req, res) {
             user.isBlocked = true;
             user
               .save()
-              .then((result) => {
+              .then(() => {
                 res.redirect("/userlist");
               })
               .catch((err) => {

@@ -49,8 +49,6 @@ module.exports.getChats = function (req, res) {
 };
 
 module.exports.getChat = function (req, res) {
-  var username;
-
   Chat.findOne({
     isGroupChat: false,
     $and: [

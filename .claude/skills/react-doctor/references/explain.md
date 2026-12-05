@@ -18,10 +18,10 @@ npx react-doctor@latest rules explain react-doctor/no-array-index-as-key
 
 3. Pick the narrowest control that matches the user's intent (see decision guide).
 4. Apply it with a `rules` subcommand (edits your `doctor.config.*` or `package.json#reactDoctor` in place, preserving other fields and formatting).
-5. Validate the change did what they wanted:
+5. Validate the change did what they wanted with a full scan. A rule change in the config file alone leaves source files unchanged, so `--diff` would not show existing violations of a newly enabled rule:
 
 ```bash
-npx react-doctor@latest --verbose --diff
+npx react-doctor@latest --verbose
 ```
 
 ## Commands

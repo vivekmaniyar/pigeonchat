@@ -8,7 +8,6 @@ const userRoutes = require("./Routes/users");
 const chatRoutes = require("./Routes/chats");
 const messageRoutes = require("./Routes/messages");
 const UserController = require("./Controllers/UserController");
-const checkAuth = require("./Middleware/check-auth");
 const cookieParser = require("cookie-parser");
 
 //Connect to MongoDB
@@ -66,7 +65,7 @@ app.use(function (req, res, next) {
   next(error);
 });
 
-app.use(function (error, req, res, next) {
+app.use(function (error, req, res, _next) {
   res.status(error.status || 500);
   res.json({
     error: {

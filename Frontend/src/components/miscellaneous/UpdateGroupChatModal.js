@@ -197,7 +197,11 @@ const UpdateGroupChatModal = ({
         },
       );
 
-      user1._id === user._id ? setSelectedChat() : setSelectedChat(data);
+      if (user1._id === user._id) {
+        setSelectedChat();
+      } else {
+        setSelectedChat(data);
+      }
       setFetchAgain(!fetchAgain);
       fetchMessages();
       setLoading(false);
