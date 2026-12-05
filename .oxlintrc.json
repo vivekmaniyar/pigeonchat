@@ -9,7 +9,7 @@
     "builtin": true,
     "es2024": true
   },
-  "ignorePatterns": ["**/node_modules/**", "**/build/**", "**/dist/**", "**/coverage/**"],
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/coverage/**"],
   "overrides": [
     {
       "files": ["Backend/**/*.js"],

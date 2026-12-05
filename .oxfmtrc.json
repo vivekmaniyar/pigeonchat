@@ -7,7 +7,7 @@
   "trailingComma": "all",
   "ignorePatterns": [
     "**/node_modules/**",
-    "**/build/**",
+    "**/dist/**",
     "**/package-lock.json",
     "Frontend/src/animations/**",
     "Backend/swagger.json"

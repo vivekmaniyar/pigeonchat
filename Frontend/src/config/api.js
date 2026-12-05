@@ -1,11 +1,11 @@
 import axios from "axios";
 
-// Backend base URL. Set REACT_APP_API_URL in Frontend/.env.local to point
+// Backend base URL. Set VITE_API_URL in Frontend/.env.local to point
 // elsewhere (e.g. http://localhost:5000 for local development).
 export const API_URL =
-  import.meta.env.REACT_APP_API_URL || "https://sea-turtle-app-ckm8k.ondigitalocean.app";
+  import.meta.env.VITE_API_URL || "https://sea-turtle-app-ckm8k.ondigitalocean.app";
 
-export const GIPHY_API_KEY = import.meta.env.REACT_APP_GIPHY_API_KEY || "";
+export const GIPHY_API_KEY = import.meta.env.VITE_GIPHY_API_KEY || "";
 
 export const getStoredUser = () => {
   try {

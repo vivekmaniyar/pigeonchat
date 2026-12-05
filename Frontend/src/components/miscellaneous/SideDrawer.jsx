@@ -14,11 +14,14 @@ import { useToast } from "@chakra-ui/toast";
 import ChatLoading from "../ChatLoading";
 import { Spinner } from "@chakra-ui/spinner";
 import ProfileModal from "./ProfileModal";
-import NotificationBadge from "react-notification-badge";
-import { Effect } from "react-notification-badge";
+import NotificationBadgeModule, { Effect } from "react-notification-badge";
 import { getSender } from "../../config/ChatLogics";
 import UserListItem from "../userAvatar/UserListItem";
 import { useChatState } from "../../Context/ChatProvider";
+
+// CommonJS package compiled by Babel: under ESM interop the default import is
+// module.exports, so the component sits on its `default` property.
+const NotificationBadge = NotificationBadgeModule.default ?? NotificationBadgeModule;
 
 function SideDrawer() {
   const [search, setSearch] = useState("");

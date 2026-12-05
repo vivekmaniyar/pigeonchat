@@ -8,11 +8,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowBackIcon } from "@chakra-ui/icons";
 import ProfileModal from "./miscellaneous/ProfileModal";
 import ScrollableChat from "./ScrollableChat";
-import Lottie from "react-lottie";
+import LottieModule from "react-lottie";
 import animationData from "../animations/typing.json";
 import UpdateGroupChatModal from "./miscellaneous/UpdateGroupChatModal";
 import { useChatState } from "../Context/ChatProvider";
 import { api } from "../config/api";
+
+// CommonJS package compiled by Babel: under ESM interop the default import is
+// module.exports, so the component sits on its `default` property.
+const Lottie = LottieModule.default ?? LottieModule;
 
 const TYPING_TIMEOUT_MS = 3000;
 
