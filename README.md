@@ -21,3 +21,5 @@ npm install --prefix Frontend
 | `npm run check`     | All of the above checks                      |
 
 `npm run doctor` passes `--no-telemetry`, so no score or crash reports are sent to the React Doctor API. It still runs the Socket.dev dependency check, which sends package names; add `--no-supply-chain` to skip it.
+
+React Doctor also runs in CI on every pull request and push to `master` (`.github/workflows/react-doctor.yml`). It posts a summary comment but does not fail the check. A Claude Code skill for it lives in `.claude/skills/react-doctor`. To scan staged React files before each commit, run `npx react-doctor install` from `Frontend/` on your machine; git hooks are local and are not committed.
