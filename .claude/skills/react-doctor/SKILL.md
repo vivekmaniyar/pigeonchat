@@ -8,7 +8,7 @@ version: "1.2.0"
 
 Scans React codebases for security, performance, correctness, and architecture issues. Outputs a 0–100 health score.
 
-> **This repository:** the React app lives in `Frontend/`, and the repo root has no React dependency, so a scan started from the root runs without its React rules. Run every command below from `Frontend/` (`cd Frontend` first), or use `npm run doctor` from the root. The base branch is `master`.
+> **This repository:** the React app lives in `Frontend/`, and the repo root has no React dependency, so a scan started from the root runs without its React rules. Run every command below from `Frontend/` (`cd Frontend` first). From the root, `npm run doctor` runs a full scan only; it is not the `--scope changed` regression check. The base branch is `master`.
 
 ## After making React code changes:
 
