@@ -31,7 +31,7 @@ function attachSocket(server, { corsOrigin }) {
     try {
       const token = socket.handshake.auth && socket.handshake.auth.token;
       if (!token) throw new Error("No token provided");
-      const decoded = jsonwebtoken.verify(token, config.jwtSecret);
+      const decoded = jsonwebtoken.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
       const user = await User.findById(decoded.userId).select("username isBlocked").exec();
       if (!user || user.isBlocked) throw new Error("Not allowed");
       socket.data.user = { id: String(user._id), username: user.username };

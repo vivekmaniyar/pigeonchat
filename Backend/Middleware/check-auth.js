@@ -14,7 +14,7 @@ module.exports = async function checkAuth(req, res, next) {
 
   let decoded;
   try {
-    decoded = jsonwebtoken.verify(token, config.jwtSecret);
+    decoded = jsonwebtoken.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
   } catch {
     return sendError(res, 401, "Unauthorized", "Invalid token");
   }

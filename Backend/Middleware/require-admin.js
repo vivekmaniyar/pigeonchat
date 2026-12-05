@@ -17,7 +17,7 @@ module.exports = async function requireAdmin(req, res, next) {
 
   let decoded;
   try {
-    decoded = jsonwebtoken.verify(token, config.jwtSecret);
+    decoded = jsonwebtoken.verify(token, config.jwtSecret, { algorithms: ["HS256"] });
   } catch {
     return signOut();
   }
